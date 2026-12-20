@@ -259,7 +259,7 @@ The response shapes and some behavior come from Datadog's API documentation. The
 
 ## Releasing
 
-The release workflow stages each package version on npm and reports its stage ID and package version in the GitHub job summary. The `npm-publish` GitHub environment restricts publishing to `main` and `v*` tags, and the npm trusted publisher must use that environment. The summary directs the maintainer to run `axi-approve`; a staged version is not live on npm until approved with 2FA. The scheduled "Release merge" workflow merges the release pull request that release-please opens on the first Monday of each month once its checks are green, or the maintainer starts it by hand from `main` for an urgent fix; a run that cannot merge it fails.
+The release workflow stages each package version on npm and reports its stage ID and package version in the GitHub job summary. The `npm-publish` GitHub environment restricts publishing to `main` and `v*` tags, and the npm trusted publisher must use that environment. The summary directs the maintainer to run `axi-approve`; a staged version is not live on npm until approved with 2FA. The scheduled "Release merge" workflow merges the release pull request that release-please opens on the first Monday of each month once its checks are green and GitHub reports it mergeable. For an urgent fix, the maintainer starts the workflow by hand from `main` with its `dry-run` input set to `false`; the input defaults to `true`, and a dry run merges nothing. A run that finds a release pull request it cannot merge fails; a run that finds none, or only a draft, succeeds without merging.
 
 ## License
 
