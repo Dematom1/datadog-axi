@@ -1,6 +1,6 @@
 # Contributing
 
-All contributions must go through the [no-mistakes](https://github.com/kunchenguid/no-mistakes) pipeline. Pull requests that have not passed it are not eligible to merge. Same-repository release PRs opened by a Bot on a `release-please--` branch are exempt (see `.github/workflows/no-mistakes-required.yml`); fork PRs are not. Because that workflow skips them, a release PR shows the required "PR must be raised via no-mistakes" check as missing, and the maintainer merges it with an admin bypass. Every pull request title must use a Conventional Commit type: `feat`, `fix`, `chore`, `ci`, `docs`, `refactor`, `test`, `perf`, `build`, or `revert`. A title may include a scope in parentheses and `!` before the colon.
+All contributions must go through the [no-mistakes](https://github.com/kunchenguid/no-mistakes) pipeline. Pull requests that have not passed it are not eligible to merge. Same-repository release PRs opened by a Bot on a `release-please--` branch are exempt (see `.github/workflows/no-mistakes-required.yml`); fork PRs are not. Because that workflow skips them, their "PR must be raised via no-mistakes" check reports as skipped rather than run. Every pull request title must use a Conventional Commit type: `feat`, `fix`, `chore`, `ci`, `docs`, `refactor`, `test`, `perf`, `build`, or `revert`. A title may include a scope in parentheses and `!` before the colon.
 
 Review each proposed change against the existing contract and classify its effect:
 
@@ -11,4 +11,4 @@ Review each proposed change against the existing contract and classify its effec
 
 The maintainer approves every CI approval, public comment, close, and merge, with one standing exception: a Dependabot pull request for a patch or minor update merges itself once every required check is green on its current head. Major updates, and any Dependabot pull request that is red, wait for the maintainer.
 
-Releases are separate. release-please turns conventional commits on `main` into a release pull request. That pull request lacks the required "PR must be raised via no-mistakes" check, so the scheduled "Release merge" workflow cannot merge it and reports a failure; the maintainer merges it with an admin bypass, as before. Every release is still approved by the maintainer when it is staged on npm.
+Releases are separate. release-please turns conventional commits on `main` into a release pull request. The scheduled "Release merge" workflow merges that pull request on the first Monday of each month once its checks are green; for an urgent fix, the maintainer starts the workflow by hand from `main`. A run that cannot merge the pull request fails. Every release is still approved by the maintainer when it is staged on npm.

@@ -33,10 +33,16 @@ jobs:
           REF: ${{ github.ref }}
         run: |
           set -eu
+          # A manual run from another branch would hand that branch the release
+          # App credentials, so refuse it loudly rather than skipping quietly.
+          if [ "$EVENT" = workflow_dispatch ] && [ "$REF" != refs/heads/main ]; then
+            echo "::error::Start manual release runs from main; this run is on $REF." >&2
+            exit 1
+          fi
           day="$(date -u +%d)"
-          if { [ "$EVENT" = schedule ] && [ "$((10#$day))" -gt 7 ]; } || { [ "$EVENT" = workflow_dispatch ] && [ "$REF" != refs/heads/main ]; }; then
+          if [ "$EVENT" = schedule ] && [ "$((10#$day))" -gt 7 ]; then
             echo "run=false" >> "$GITHUB_OUTPUT"
-            echo "Release run is outside its scheduled window or main branch; nothing to do."
+            echo "Day $day is not in the first week of the month; nothing to do."
           else
             echo "run=true" >> "$GITHUB_OUTPUT"
           fi
