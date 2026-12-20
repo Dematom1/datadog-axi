@@ -54,7 +54,7 @@ Then give it credentials (see [Credentials](#credentials); pup is the easiest ro
 
 ### Optional: global install and session hook
 
-Requires Node.js 20.19+ or 22.12+.
+Requires Node.js 22.12 or newer.
 
 ```sh
 npm install -g datadog-axi
@@ -259,7 +259,7 @@ The response shapes and some behavior come from Datadog's API documentation. The
 
 ## Releasing
 
-The release workflow stages each package version on npm and reports its stage ID and package version in the GitHub job summary. The `npm-publish` GitHub environment restricts publishing to `main` and `v*` tags, and the npm trusted publisher must use that environment. The summary directs the maintainer to run `axi-approve`; a staged version is not live on npm until approved with 2FA.
+The release workflow stages each package version on npm and reports its stage ID and package version in the GitHub job summary. The `npm-publish` GitHub environment restricts publishing to `main` and `v*` tags, and the npm trusted publisher must use that environment. The summary directs the maintainer to run `axi-approve`; a staged version is not live on npm until approved with 2FA. The release pull request that release-please opens is merged on the first Monday of each month, or by hand for an urgent fix, and a run that cannot merge it fails.
 
 ## License
 

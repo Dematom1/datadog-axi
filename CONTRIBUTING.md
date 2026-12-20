@@ -9,4 +9,6 @@ Review each proposed change against the existing contract and classify its effec
 - **New-default** — changes default behavior or expands the existing contract for users who did not opt in. Waits for an explicit maintainer decision; green checks alone are not approval.
 - **Cannot-tell** — available evidence does not establish the change's effect on the existing contract. It never has merge authority; clarify the behavior or retain it for maintainer decision.
 
-The maintainer approves every CI approval, public comment, close, and merge. There is no standing delegation.
+The maintainer approves every CI approval, public comment, close, and merge, with one standing exception: a Dependabot pull request for a patch or minor update merges itself once every required check is green on its current head. Major updates, and any Dependabot pull request that is red, wait for the maintainer.
+
+Releases are separate. release-please turns conventional commits on `main` into a release pull request, which a scheduled workflow merges once it is green: on the first Monday of each month, or on request for an urgent fix by running the "Release merge" workflow by hand. A run that finds a release pull request it cannot merge turns red. Every release is still approved by the maintainer when it is staged on npm.
