@@ -259,7 +259,7 @@ The response shapes and some behavior come from Datadog's API documentation. The
 
 ## Releasing
 
-The release workflow stages each package version on npm and reports its stage ID and package version in the GitHub job summary. The `npm-publish` GitHub environment restricts publishing to `main` and `v*` tags, and the npm trusted publisher must use that environment. The summary directs the maintainer to run `axi-approve`; a staged version is not live on npm until approved with 2FA. For release approval and merge mechanics, see [Contributing](CONTRIBUTING.md).
+The release workflow stages each package version on npm and reports its stage ID and package version in the GitHub job summary. The `npm-publish` GitHub environment restricts publishing to `main` and `v*` tags, and the npm trusted publisher must use that environment. The summary directs the maintainer to run `axi-approve`; a staged version is not live on npm until approved with 2FA. For release approval and merge mechanics, see [Contributing](https://github.com/Dematom1/datadog-axi/blob/main/CONTRIBUTING.md).
 
 ## License
 
