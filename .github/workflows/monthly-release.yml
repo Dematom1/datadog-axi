@@ -1,0 +1,60 @@
+name: Release merge
+
+on:
+  schedule:
+    # GitHub cron has no "first Monday": a day-of-month range plus a weekday
+    # is an OR, so this fires every Monday and the gate job below keeps only
+    # the first one of the month.
+    - cron: "0 8 * * 1" # Monday 08:00 UTC; GitHub may delay scheduled runs.
+  # Urgent releases: run by hand from main, with dry-run off to merge.
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Inspect eligibility without merging
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  pull-requests: read
+  checks: read
+  statuses: read
+
+jobs:
+  gate:
+    name: First Monday of the month
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
+    steps:
+      - id: gate
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+        run: |
+          set -eu
+          # A manual run from another branch would hand that branch the release
+          # App credentials, so refuse it loudly rather than skipping quietly.
+          if [ "$EVENT" = workflow_dispatch ] && [ "$REF" != refs/heads/main ]; then
+            echo "::error::Start manual release runs from main; this run is on $REF." >&2
+            exit 1
+          fi
+          day="$(date -u +%d)"
+          if [ "$EVENT" = schedule ] && [ "$((10#$day))" -gt 7 ]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "Day $day is not in the first week of the month; nothing to do."
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  # The shared merge lives in argocd-axi; pinned to a commit on its main so a
+  # change there cannot alter this repository's release behavior unreviewed.
+  release:
+    needs: gate
+    if: ${{ needs.gate.outputs.run == 'true' }}
+    uses: Dematom1/argocd-axi/.github/workflows/merge-release.yml@363667756e14f3237fc803387a7c0029c6b5ff39
+    with:
+      dry-run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry-run }}
+    secrets:
+      RELEASE_APP_ID: ${{ secrets.RELEASE_APP_ID }}
+      RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}

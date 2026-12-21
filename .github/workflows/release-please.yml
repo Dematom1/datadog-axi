@@ -3,12 +3,20 @@ name: release-please
 on:
   push:
     branches: [main]
+  # Heals a push-triggered run that failed on a GitHub error: nothing else
+  # would retry it until the next push to main.
+  schedule:
+    - cron: "0 6 * * 1" # Monday 06:00 UTC, before the monthly release merge.
   workflow_dispatch:
     inputs:
       publish_current:
         description: Publish the current version if it is not already on npm
         type: boolean
         default: false
+
+concurrency:
+  group: release-please
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -58,12 +66,12 @@ jobs:
     if: ${{ always() && (needs.release-please.outputs.release_created || inputs.publish_current) }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           ref: ${{ needs.release-please.outputs.tag_name || github.sha }}
           persist-credentials: false
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 24
           cache: npm
@@ -107,7 +115,7 @@ jobs:
           esac
 
       # Node 24 bundles npm 11, which trusted publishing requires (>= 11.5.1).
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 24
           registry-url: "https://registry.npmjs.org"

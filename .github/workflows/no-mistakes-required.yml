@@ -4,15 +4,15 @@ on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
     branches: [main]
-    # Never create a run for a release-please PR. The job-level author exemption
-    # below cannot do this: it is evaluated inside a run, and a GITHUB_TOKEN PR's
-    # run is created in action_required and never starts. These are exactly the
-    # files the node release type rewrites in a release PR.
+    # A PR that touches only release-please's own files never creates a run: the
+    # job-level author exemption below cannot do that, because a GITHUB_TOKEN
+    # PR's run is created in action_required and never starts. package.json and
+    # package-lock.json stay out of this list: a Dependabot npm update changes
+    # only those two, and without a run here it never reports the required
+    # check, so it could never merge.
     paths-ignore:
       - .release-please-manifest.json
       - CHANGELOG.md
-      - package.json
-      - package-lock.json
 
 permissions:
   contents: read
