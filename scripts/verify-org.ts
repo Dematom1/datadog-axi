@@ -9,6 +9,7 @@ import {
   type MonitorSearchResponse,
 } from "../src/commands/monitors.js";
 import { incidentField } from "../src/commands/incidents.js";
+import { severityPlacement } from "./incident-fields.js";
 import { isError } from "../src/commands/traces.js";
 import { DOMAIN_SCOPES } from "../src/guide.js";
 import { createRegistry } from "../src/registry.js";
@@ -358,18 +359,14 @@ async function incidents(): Promise<void> {
     "incidentField() finds state on every incident",
     `${resolved} of ${attrs.length} resolved; state at top level on ${top}, under fields on ${attrs.length - top}`,
   );
-  const withSeverity = attrs.filter((a) => incidentField(a as never, "severity") !== null).length;
-  const sevTop = attrs.filter((a) => typeof a.severity === "string").length;
-  const sevPresent = attrs.filter(
-    (a) => a.severity !== undefined || (a.fields as { severity?: unknown } | undefined)?.severity !== undefined,
-  ).length;
+  const sev = severityPlacement(attrs);
   record(
     "incident-severity",
-    sevPresent === 0 ? "skipped" : withSeverity === sevPresent ? "confirmed" : "differs",
+    sev.sampled === 0 ? "skipped" : sev.resolved === sev.sampled ? "confirmed" : "differs",
     "incidentField() finds severity wherever an incident carries one",
-    sevPresent === 0
+    sev.sampled === 0
       ? "no incident carried a severity"
-      : `${withSeverity} of ${sevPresent} resolved; severity at top level on ${sevTop}, under fields on ${sevPresent - sevTop}`,
+      : `${sev.resolved} of ${sev.sampled} resolved; severity at top level on ${sev.topLevel}, under fields on ${sev.sampled - sev.topLevel}`,
   );
 }
 
