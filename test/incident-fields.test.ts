@@ -15,4 +15,9 @@ describe("incident severity sampling", () => {
     const out = severityPlacement([{ severity: "SEV-2" }, { fields: { severity: { value: "SEV-1" } } }]);
     expect(out).toEqual({ sampled: 2, resolved: 2, topLevel: 1 });
   });
+
+  it("counts an empty top-level severity as absent so the nested value is the sample", () => {
+    const out = severityPlacement([{ severity: "", fields: { severity: { value: "SEV-2" } } }]);
+    expect(out).toEqual({ sampled: 1, resolved: 1, topLevel: 0 });
+  });
 });

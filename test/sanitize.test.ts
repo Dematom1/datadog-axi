@@ -84,4 +84,13 @@ describe("recording sanitizer", () => {
     expect(out.tags.slice(1)).toEqual(["status:error", "error:true", "span.kind:server"]);
     expect(out.tags[0]).not.toContain("acme");
   });
+
+  it("treats keys named like object prototype members as ordinary keys", () => {
+    const out = sanitize({ constructor: "checkout", tags: ["constructor:checkout", "toString:x"] }) as {
+      constructor: string;
+      tags: string[];
+    };
+    expect(out.constructor).not.toBe("checkout");
+    expect(out.tags.join(" ")).not.toContain("checkout");
+  });
 });

@@ -23,6 +23,6 @@ export function severityPlacement(attrs: Array<Record<string, unknown>>): Severi
   return {
     sampled: sampled.length,
     resolved: sampled.filter((a) => incidentField(a as never, "severity") !== null).length,
-    topLevel: sampled.filter((a) => typeof a.severity === "string").length,
+    topLevel: sampled.filter((a) => typeof a.severity === "string" && a.severity.length > 0).length,
   };
 }

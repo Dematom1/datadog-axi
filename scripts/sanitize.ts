@@ -116,6 +116,11 @@ const TAG_VALUES: Record<string, ReadonlySet<string>> = {
   language: ENUM_VALUES.language as ReadonlySet<string>,
 };
 
+/** Own-property lookup: a key such as `constructor` must not resolve through the prototype chain. */
+function listed(table: Record<string, ReadonlySet<string>>, key: string, value: string): boolean {
+  return Object.hasOwn(table, key) && (table[key] as ReadonlySet<string>).has(value.toLowerCase());
+}
+
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:?\d{2})$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const URL_LIKE = /^https?:\/\//i;
@@ -167,7 +172,7 @@ function sanitizeTag(tag: string, pseudo: Pseudonyms): string {
   if (isSensitiveKey(key)) {
     return `${key}:${REDACTED}`;
   }
-  return TAG_VALUES[key]?.has(value.toLowerCase()) ? tag : `${key}:${pseudo.string(key, value)}`;
+  return listed(TAG_VALUES, key, value) ? tag : `${key}:${pseudo.string(key, value)}`;
 }
 
 export function sanitize(input: unknown, pseudo: Pseudonyms = new Pseudonyms()): unknown {
@@ -205,7 +210,7 @@ export function sanitize(input: unknown, pseudo: Pseudonyms = new Pseudonyms()):
     if (URL_LIKE.test(node)) {
       return `https://example.invalid/${pseudo.string("url", node)}`;
     }
-    if (ENUM_VALUES[key]?.has(node.toLowerCase())) {
+    if (listed(ENUM_VALUES, key, node)) {
       return node;
     }
     return pseudo.string(key, node);
