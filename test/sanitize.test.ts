@@ -71,4 +71,17 @@ describe("recording sanitizer", () => {
     expect(() => assertClean('{"x":"acme.us3.datadoghq.com"}', [])).toThrow(/hostname/);
     expect(() => assertClean('{"x":"ACME.DATADOGHQ.COM"}', [])).toThrow(/hostname/);
   });
+
+  // Decision on the review of #63: enum values are kept only from a fixed list.
+  it("keeps listed enum values and replaces any other value under an enum key or tag", () => {
+    const out = sanitize({
+      status: "No Data",
+      state: "acme-customer-prod",
+      tags: ["status:acme-customer-prod", "status:error", "error:true", "span.kind:server"],
+    }) as { status: string; state: string; tags: string[] };
+    expect(out.status).toBe("No Data");
+    expect(out.state).not.toContain("acme");
+    expect(out.tags.slice(1)).toEqual(["status:error", "error:true", "span.kind:server"]);
+    expect(out.tags[0]).not.toContain("acme");
+  });
 });

@@ -8,7 +8,7 @@ import { isSensitiveKey, REDACTED } from "../src/redact.js";
  * Policy, by value kind:
  * - keys: kept as they are, because the shape is the point;
  * - sensitive keys (same rule as the seam's redaction): `[redacted]`;
- * - strings under an enum key (status, state, severity, type, ...): kept;
+ * - strings that are on the fixed value list for their key (status, state, severity, type, ...): kept;
  * - emails: `user-N@example.invalid`; URLs: `https://example.invalid/N`;
  * - ids and other strings: a stable placeholder `<key>-N`, the same input
  *   always maps to the same placeholder so cross-references still line up;
@@ -17,43 +17,104 @@ import { isSensitiveKey, REDACTED } from "../src/redact.js";
  * - timestamps (ISO strings) are kept; they carry no identity.
  */
 
-/** String values under these keys are enums or booleans in disguise, not identity. */
-const ENUM_KEYS = new Set([
-  "status",
-  "overall_state",
-  "state",
-  "severity",
-  "type",
-  "classification",
-  "monitor_type",
-  "sort",
-  "order",
-  "aggregation",
-  "timeframe",
-  "kind",
-  "level",
-  "stat",
-  "resolved",
-  "visibility",
-  "result_type",
-  "query_type",
-  "data_source",
-  "name_type",
-  "interval",
-  "metric_type",
-  "unit_name",
-  "language",
-  "span_kind",
-  "ingestion_reason",
-  "bucket",
-  "role",
-  "http_status_code",
-  "step",
-  "code",
-]);
+const MONITOR_STATES = ["ok", "alert", "warn", "warning", "no data", "ignored", "skipped", "skip", "unknown"];
+const OUTCOMES = ["error", "info", "success", "critical", "passed", "failed", "done", "live", "paused"];
 
-/** Tag keys whose values are never identity (status:error, span.kind:server). */
-const SAFE_TAG_KEYS = new Set(["status", "error", "kind", "type", "span.kind", "language", "sample"]);
+/**
+ * Values that may stay as they are, by key. Anything else under these keys, and
+ * every string under any other key, becomes a placeholder, so an unexpected
+ * value never leaves the machine. Compared case-insensitively. Widen a list only
+ * with a value that Datadog documents or a real run showed, never an org's own.
+ */
+const ENUM_VALUES: Record<string, ReadonlySet<string>> = {
+  status: new Set([...MONITOR_STATES, ...OUTCOMES]),
+  overall_state: new Set(MONITOR_STATES),
+  state: new Set(["active", "stable", "resolved", "completed", ...MONITOR_STATES]),
+  severity: new Set(["sev-1", "sev-2", "sev-3", "sev-4", "sev-5", "unknown", "info", "warning", "error", "critical"]),
+  type: new Set([
+    "metric alert",
+    "query alert",
+    "service check",
+    "log alert",
+    "composite",
+    "event alert",
+    "event-v2 alert",
+    "process alert",
+    "rum alert",
+    "trace-analytics alert",
+    "slo alert",
+    "ci-pipelines alert",
+    "ci-tests alert",
+    "audit alert",
+    "error-tracking alert",
+    "database-monitoring alert",
+    "network alert",
+    "api",
+    "browser",
+    "mobile",
+    "http",
+    "ssl",
+    "tcp",
+    "dns",
+    "icmp",
+    "udp",
+    "websocket",
+    "grpc",
+    "multi",
+    "metrics",
+    "logs",
+    "spans",
+    "events",
+    "monitor",
+    "incidents",
+    "log",
+    "span",
+    "ci_app_pipeline_event",
+    "search_request",
+    "aggregate_request",
+    "timeseries_request",
+    "scalar_request",
+    "timeseries",
+    "scalar",
+    "bucket",
+    "total",
+    "count",
+    "measure",
+    "group",
+  ]),
+  sort: new Set(["asc", "desc", "timestamp", "-timestamp", "status,asc", "status,desc"]),
+  order: new Set(["asc", "desc"]),
+  aggregation: new Set([
+    "count",
+    "avg",
+    "sum",
+    "min",
+    "max",
+    "median",
+    "cardinality",
+    "pc75",
+    "pc90",
+    "pc95",
+    "pc98",
+    "pc99",
+  ]),
+  timeframe: new Set(["7d", "30d", "90d", "custom", "week-to-date", "month-to-date"]),
+  kind: new Set(["server", "client", "internal", "producer", "consumer"]),
+  level: new Set(["debug", "info", "warn", "warning", "error", "critical", "fatal", "ok"]),
+  data_source: new Set(["metrics", "logs", "spans", "events", "rum", "ci_pipelines", "ci_tests", "incidents"]),
+  language: new Set(["python", "java", "go", "ruby", "php", "node", "nodejs", "javascript", "dotnet", "cpp", "rust"]),
+  span_kind: new Set(["server", "client", "internal", "producer", "consumer"]),
+  metric_type: new Set(["gauge", "count", "rate", "distribution"]),
+};
+
+const TAG_VALUES: Record<string, ReadonlySet<string>> = {
+  status: ENUM_VALUES.status as ReadonlySet<string>,
+  error: new Set(["true", "false", "1", "0"]),
+  kind: ENUM_VALUES.kind as ReadonlySet<string>,
+  type: ENUM_VALUES.type as ReadonlySet<string>,
+  "span.kind": ENUM_VALUES.kind as ReadonlySet<string>,
+  language: ENUM_VALUES.language as ReadonlySet<string>,
+};
 
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:?\d{2})$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -106,7 +167,7 @@ function sanitizeTag(tag: string, pseudo: Pseudonyms): string {
   if (isSensitiveKey(key)) {
     return `${key}:${REDACTED}`;
   }
-  return SAFE_TAG_KEYS.has(key) ? tag : `${key}:${pseudo.string(key, value)}`;
+  return TAG_VALUES[key]?.has(value.toLowerCase()) ? tag : `${key}:${pseudo.string(key, value)}`;
 }
 
 export function sanitize(input: unknown, pseudo: Pseudonyms = new Pseudonyms()): unknown {
@@ -144,7 +205,7 @@ export function sanitize(input: unknown, pseudo: Pseudonyms = new Pseudonyms()):
     if (URL_LIKE.test(node)) {
       return `https://example.invalid/${pseudo.string("url", node)}`;
     }
-    if (ENUM_KEYS.has(key) && node.length <= 40 && !/\s{2,}/.test(node)) {
+    if (ENUM_VALUES[key]?.has(node.toLowerCase())) {
       return node;
     }
     return pseudo.string(key, node);
