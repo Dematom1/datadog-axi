@@ -43,9 +43,7 @@ const ENUM_KEYS = new Set([
   "metric_type",
   "unit_name",
   "language",
-  "env",
   "span_kind",
-  "operation_name",
   "ingestion_reason",
   "bucket",
   "role",
@@ -55,7 +53,7 @@ const ENUM_KEYS = new Set([
 ]);
 
 /** Tag keys whose values are never identity (status:error, span.kind:server). */
-const SAFE_TAG_KEYS = new Set(["status", "error", "kind", "type", "span.kind", "language", "source", "sample", "env"]);
+const SAFE_TAG_KEYS = new Set(["status", "error", "kind", "type", "span.kind", "language", "sample"]);
 
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:?\d{2})$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -95,7 +93,7 @@ export class Pseudonyms {
 }
 
 function isIdentifierKey(key: string): boolean {
-  return key === "id" || key.endsWith("_id") || key === "public_id" || key === "sli_id";
+  return key === "id" || key.endsWith("_id") || key.endsWith("_ids") || key === "public_id" || key === "sli_id";
 }
 
 function sanitizeTag(tag: string, pseudo: Pseudonyms): string {
@@ -173,7 +171,7 @@ export function assertClean(serialized: string, secrets: readonly string[]): voi
     throw new Error("a recording contains an unmasked email; nothing was written");
   }
   if (
-    /(?:^|[^A-Za-z0-9.-])[A-Za-z0-9-]+\.(?:datadoghq\.(?:com|eu)|ddog-gov\.com)\b/.test(
+    /[a-z0-9-]+\.(?:[a-z0-9-]+\.)*(?:datadoghq\.(?:com|eu)|ddog-gov\.com)\b/i.test(
       serialized.replace(/https:\/\/example\.invalid\/[^"]*/g, ""),
     )
   ) {

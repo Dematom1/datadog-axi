@@ -57,7 +57,13 @@ if (apiKey === "" || appKey === "") {
   console.error("DD_API_KEY and DD_APP_KEY must be set in the environment (read-scoped keys).");
   process.exit(2);
 }
-const site = normalizeSite(process.env.DD_SITE?.trim() || "datadoghq.com");
+let site: string;
+try {
+  site = normalizeSite(process.env.DD_SITE?.trim() || "datadoghq.com");
+} catch (error) {
+  console.error(error instanceof Error ? error.message : "DD_SITE is not a valid Datadog site");
+  process.exit(2);
+}
 
 const target: Target = {
   org: "env",
@@ -347,10 +353,23 @@ async function incidents(): Promise<void> {
   const resolved = attrs.filter((a) => incidentField(a as never, "state") !== null).length;
   const top = attrs.filter((a) => typeof a.state === "string").length;
   record(
-    "incident-fields",
+    "incident-state",
     resolved === attrs.length ? "confirmed" : "differs",
     "incidentField() finds state on every incident",
     `${resolved} of ${attrs.length} resolved; state at top level on ${top}, under fields on ${attrs.length - top}`,
+  );
+  const withSeverity = attrs.filter((a) => incidentField(a as never, "severity") !== null).length;
+  const sevTop = attrs.filter((a) => typeof a.severity === "string").length;
+  const sevPresent = attrs.filter(
+    (a) => a.severity !== undefined || (a.fields as { severity?: unknown } | undefined)?.severity !== undefined,
+  ).length;
+  record(
+    "incident-severity",
+    sevPresent === 0 ? "skipped" : withSeverity === sevPresent ? "confirmed" : "differs",
+    "incidentField() finds severity wherever an incident carries one",
+    sevPresent === 0
+      ? "no incident carried a severity"
+      : `${withSeverity} of ${sevPresent} resolved; severity at top level on ${sevTop}, under fields on ${sevPresent - sevTop}`,
   );
 }
 
@@ -385,7 +404,7 @@ async function slos(): Promise<void> {
     "slo-history",
     ok ? "confirmed" : "differs",
     "data.overall.error_budget_remaining is absent or {target: number}",
-    `error_budget_remaining: ${budget === undefined ? "absent" : JSON.stringify(Object.keys(budget as object))}`,
+    `error_budget_remaining: ${budget === undefined ? "absent" : budget === null ? "null" : JSON.stringify(Object.keys(budget as object))}`,
   );
 }
 
@@ -496,19 +515,19 @@ async function platform(): Promise<void> {
     ["ci.pipelines.search", "ci", { body: { filter: { from: w.from, to: w.to }, page: { limit: 1 } } }],
   ];
   const outcomes: string[] = [];
-  let allowed = true;
+  const failures: string[] = [];
+  let denied = false;
   for (const [op, domain, input] of reads) {
     const r = await call(op, input, op === "metrics.timeseries" ? "metrics-timeseries" : undefined);
     outcomes.push(`${domain}: ${"error" in r ? r.status : "ok"}`);
-    if ("error" in r && r.status !== "FORBIDDEN") allowed = allowed && r.status !== "AUTH_REQUIRED";
+    if ("error" in r) {
+      failures.push(domain);
+      denied = denied || r.status === "FORBIDDEN" || r.status === "AUTH_REQUIRED";
+    }
   }
   record(
     "post-reads-permission",
-    outcomes.some((o) => o.endsWith("FORBIDDEN") || o.endsWith("AUTH_REQUIRED"))
-      ? "differs"
-      : allowed
-        ? "confirmed"
-        : "skipped",
+    denied ? "differs" : failures.length > 0 ? "skipped" : "confirmed",
     "POST-based reads work with the read scopes the setup guide names",
     outcomes.join("; "),
   );

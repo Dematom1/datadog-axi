@@ -51,4 +51,24 @@ describe("recording sanitizer", () => {
     expect(() => assertClean('{"x":"acme.datadoghq.com"}', [])).toThrow(/hostname/);
     expect(() => assertClean('{"x":"user-1@example.invalid"}', [])).not.toThrow();
   });
+
+  // Review of the first version: values that identify an org must not pass as enums.
+  it("pseudonymizes env values, operation names and plural id arrays", () => {
+    const text = JSON.stringify(
+      sanitize({
+        env: "acme-customer-prod",
+        operation_name: "acme.checkout",
+        tags: ["env:acme-customer-prod", "source:acme-svc"],
+        monitor_ids: [8812345, 8812346],
+      }),
+    );
+    for (const leaked of ["acme", "8812345", "8812346"]) {
+      expect(text).not.toContain(leaked);
+    }
+  });
+
+  it("refuses regional and uppercase org hostnames", () => {
+    expect(() => assertClean('{"x":"acme.us3.datadoghq.com"}', [])).toThrow(/hostname/);
+    expect(() => assertClean('{"x":"ACME.DATADOGHQ.COM"}', [])).toThrow(/hostname/);
+  });
 });
