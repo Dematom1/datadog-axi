@@ -1,0 +1,54 @@
+import { describe, expect, it } from "vitest";
+import { assertClean, Pseudonyms, sanitize } from "../scripts/sanitize.js";
+
+// Intent: a recording made from a real org must keep the response's shape and
+// carry nothing that identifies the org, a person or a credential.
+describe("recording sanitizer", () => {
+  const monitor = {
+    id: 8812345,
+    name: "Acme checkout latency",
+    status: "Alert",
+    tags: ["env:prod", "team:payments", "status:error"],
+    creator: { handle: "jane.doe@acme.example", name: "Jane Doe" },
+    api_key: "0123456789abcdef0123456789abcdef",
+    last_triggered_ts: 1766000000,
+    url: "https://acme.datadoghq.com/monitors/8812345",
+    created: "2026-10-28T12:00:00Z",
+  };
+
+  it("keeps keys, enums, safe tags, numbers and timestamps", () => {
+    const out = sanitize(monitor) as typeof monitor;
+    expect(Object.keys(out)).toEqual(Object.keys(monitor));
+    expect(out.status).toBe("Alert");
+    expect(out.tags).toContain("status:error");
+    expect(out.last_triggered_ts).toBe(1766000000);
+    expect(out.created).toBe("2026-10-28T12:00:00Z");
+  });
+
+  it("removes names, emails, ids, urls, tag values and credentials", () => {
+    const text = JSON.stringify(sanitize(monitor));
+    for (const leaked of ["Acme", "Jane", "acme", "8812345", "payments", "0123456789abcdef"]) {
+      expect(text).not.toContain(leaked);
+    }
+    expect(text).toContain("user-1@example.invalid");
+    expect(text).toContain("team:team-");
+  });
+
+  it("maps the same input to the same placeholder so references still line up", () => {
+    const p = new Pseudonyms();
+    const a = sanitize({ trace_id: "abc-1", other: { trace_id: "abc-1" } }, p) as {
+      trace_id: string;
+      other: { trace_id: string };
+    };
+    expect(a.trace_id).toBe(a.other.trace_id);
+    expect(a.trace_id).not.toBe("abc-1");
+  });
+
+  it("refuses to write a recording that holds a credential, a hostname or an email", () => {
+    const secret = "s3cr3t-value-123";
+    expect(() => assertClean(`{"x":"${secret}"}`, [secret])).toThrow(/credential/);
+    expect(() => assertClean('{"x":"me@acme.example"}', [])).toThrow(/email/);
+    expect(() => assertClean('{"x":"acme.datadoghq.com"}', [])).toThrow(/hostname/);
+    expect(() => assertClean('{"x":"user-1@example.invalid"}', [])).not.toThrow();
+  });
+});
