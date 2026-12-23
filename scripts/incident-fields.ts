@@ -8,17 +8,18 @@ export interface SeverityPlacement {
   topLevel: number;
 }
 
-/** An empty `fields.severity: {}` is a missing value, not a sample. */
+/**
+ * Datadog nests a field's value as `fields.severity.value`; a wrapper whose
+ * value is missing, null or empty (`{}`, `{ value: null }`) is not a sample.
+ */
 function hasValue(value: unknown): boolean {
-  if (value === undefined || value === null || value === "") {
-    return false;
-  }
-  return typeof value !== "object" || Object.keys(value).length > 0;
+  return value !== undefined && value !== null && value !== "";
 }
 
 export function severityPlacement(attrs: Array<Record<string, unknown>>): SeverityPlacement {
   const sampled = attrs.filter(
-    (a) => hasValue(a.severity) || hasValue((a.fields as { severity?: unknown } | undefined)?.severity),
+    (a) =>
+      hasValue(a.severity) || hasValue((a.fields as { severity?: { value?: unknown } } | undefined)?.severity?.value),
   );
   return {
     sampled: sampled.length,

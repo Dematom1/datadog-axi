@@ -11,6 +11,14 @@ describe("incident severity sampling", () => {
     });
   });
 
+  it("does not count a nested severity whose value is null or empty", () => {
+    const attrs = [
+      { fields: { severity: { type: "dropdown", value: null } } },
+      { fields: { severity: { type: "dropdown", value: "" } } },
+    ];
+    expect(severityPlacement(attrs)).toEqual({ sampled: 0, resolved: 0, topLevel: 0 });
+  });
+
   it("counts severity at the top level and under fields", () => {
     const out = severityPlacement([{ severity: "SEV-2" }, { fields: { severity: { value: "SEV-1" } } }]);
     expect(out).toEqual({ sampled: 2, resolved: 2, topLevel: 1 });
