@@ -107,7 +107,9 @@ export function readRecordingSet(dir: string): { run: string; recordings: Map<st
     typeof manifest.files !== "object" ||
     Array.isArray(manifest.files) ||
     Object.getPrototypeOf(manifest.files) !== Object.prototype ||
-    Object.entries(manifest.files).some(([name, hash]) => !NAME.test(name.replace(/\.json$/, "")) || typeof hash !== "string")
+    Object.entries(manifest.files).some(
+      ([name, hash]) => !NAME.test(name.replace(/\.json$/, "")) || typeof hash !== "string",
+    )
   ) {
     throw new RecordingSetError(`${MANIFEST} has an invalid shape, so the folder is not a completed run`);
   }
