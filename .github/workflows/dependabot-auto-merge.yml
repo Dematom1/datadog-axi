@@ -5,12 +5,14 @@ name: Dependabot auto-merge
 # This only enables GitHub auto-merge: the ruleset still decides when the pull
 # request may merge, so a red or missing required check keeps it open.
 
-# pull_request_target, not pull_request: a Dependabot pull request's GITHUB_TOKEN
-# is read-only under pull_request, so gh pr merge --auto would fail. This job
-# checks out no pull request code and runs only the metadata action and gh.
+# pull_request, not pull_request_target: GitHub blocks pull_request_target in
+# public repositories by default since December 2, 2026, and a blocked run
+# fails at startup before any job. Under pull_request a Dependabot run gets the
+# write token the permissions block below asks for; a fork's run stays
+# read-only, and its job is skipped by the author and same-repository test.
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize]
 
 permissions:
