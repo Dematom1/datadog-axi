@@ -40,8 +40,8 @@ import { parseVerifyArgs, VerifyArgsError } from "./verify-args.js";
  * is printed or reported, so the report carries no org-defined names either.
  *
  * Exit code: 0 when no check differs, 1 when one does, 2 when the run cannot
- * start (bad arguments, keys or site), 3 when --record was given and the
- * recordings were not written; the verdicts are printed in every case but 2.
+ * start (bad arguments, keys or site), 3 when a requested report or recording
+ * could not be written; the verdicts are printed in every case but 2.
  */
 
 type Verdict = "confirmed" | "differs" | "skipped";
@@ -633,4 +633,4 @@ for (const c of checks) {
   );
   emit(`${c.verdict.padEnd(9)} ${c.id}: ${c.claim}\n          ${c.evidence}${observed.join("")}`);
 }
-process.exit(recordingFailed ? 3 : checks.some((c) => c.verdict === "differs") ? 1 : 0);
+process.exit(recordingFailed || reportFailed ? 3 : checks.some((c) => c.verdict === "differs") ? 1 : 0);
