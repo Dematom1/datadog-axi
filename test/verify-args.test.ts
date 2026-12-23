@@ -71,6 +71,17 @@ describe("verify-org arguments", () => {
     ).toThrow(/must not point into the recordings folder/);
   });
 
+  it("refuses a dangling report link whose target goes through a linked folder's ..", () => {
+    const dir = recordingsDir();
+    const outside = join(dir, "..", "..");
+    mkdirSync(join(dir, "sub"));
+    symlinkSync(join(dir, "sub"), join(outside, "alias"));
+    symlinkSync("alias/../new.json", join(outside, "report.txt"));
+    expect(() => parseVerifyArgs(["--report", join(outside, "report.txt")], dir)).toThrow(
+      /must not point into the recordings folder/,
+    );
+  });
+
   it("refuses an empty report path and one it cannot resolve, before any request", () => {
     const dir = recordingsDir();
     expect(() => parseVerifyArgs(["--report="], dir)).toThrow(/needs a file path/);

@@ -82,7 +82,10 @@ function canonical(path: string, links = 0): string {
       }
     }
     if (lstatSync(prefix, { throwIfNoEntry: false })?.isSymbolicLink()) {
-      return canonical(resolve(dirname(prefix), readlinkSync(prefix), ...rest), links + 1);
+      // Joined as text for the same reason: the target may hold `link/..` too.
+      const target = readlinkSync(prefix);
+      const joined = isAbsolute(target) ? target : `${dirname(prefix)}${sep}${target}`;
+      return canonical([joined, ...rest].join(sep), links + 1);
     }
   }
   return resolve(parts.join(sep));
