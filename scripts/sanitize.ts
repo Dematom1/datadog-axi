@@ -1,3 +1,4 @@
+import { DOMAIN_SCOPES } from "../src/guide.js";
 import { isSensitiveKey, REDACTED } from "../src/redact.js";
 
 /**
@@ -6,12 +7,15 @@ import { isSensitiveKey, REDACTED } from "../src/redact.js";
  * array lengths) and drop everything that identifies an org or a person.
  *
  * Policy, by value kind:
- * - keys: kept as they are, because the shape is the point;
+ * - keys: kept when Datadog defines them (the fixed key list below), because the
+ *   shape is the point; any other key, such as an org's custom attribute, facet
+ *   or tag key, becomes `key-N`, and its values are named after the placeholder;
  * - sensitive keys (same rule as the seam's redaction): `[redacted]`;
  * - strings that are on the fixed value list for their key (status, state, severity, type, ...): kept;
  * - emails: `user-N@example.invalid`; URLs: `https://example.invalid/N`;
  * - ids and other strings: a stable placeholder `<key>-N`, the same input
- *   always maps to the same placeholder so cross-references still line up;
+ *   always maps to the same placeholder so cross-references still line up
+ *   (a `parent_id` shares `span_id`'s placeholders so trace trees still link);
  * - numbers and booleans: kept, except identifier numbers (key `id`, or ending
  *   in `_id`), which map to stable small integers;
  * - timestamps (ISO strings) are kept; they carry no identity.
@@ -105,6 +109,7 @@ const ENUM_VALUES: Record<string, ReadonlySet<string>> = {
   language: new Set(["python", "java", "go", "ruby", "php", "node", "nodejs", "javascript", "dotnet", "cpp", "rust"]),
   span_kind: new Set(["server", "client", "internal", "producer", "consumer"]),
   metric_type: new Set(["gauge", "count", "rate", "distribution"]),
+  scopes: new Set(DOMAIN_SCOPES.flatMap((d) => d.scopes)),
 };
 
 const TAG_VALUES: Record<string, ReadonlySet<string>> = {
@@ -115,6 +120,276 @@ const TAG_VALUES: Record<string, ReadonlySet<string>> = {
   "span.kind": ENUM_VALUES.kind as ReadonlySet<string>,
   language: ENUM_VALUES.language as ReadonlySet<string>,
 };
+
+/**
+ * Object keys that Datadog's API reference defines for the responses and
+ * requests verify-org records, plus the recording's own wrapper. An org can
+ * name custom attributes, facets, incident fields and request headers anything,
+ * so a key off this list is replaced, never copied. Widen it only with a key
+ * Datadog documents, never one an org chose.
+ */
+const DATADOG_KEYS: ReadonlySet<string> = new Set([
+  ...Object.keys(ENUM_VALUES),
+  // recording wrapper and rate-limit headers
+  "operation",
+  "request",
+  "body",
+  "response",
+  "rateLimitHeaders",
+  "x-ratelimit-limit",
+  "x-ratelimit-period",
+  "x-ratelimit-remaining",
+  "x-ratelimit-reset",
+  "x-ratelimit-name",
+  // request bodies and query strings
+  "filter",
+  "query",
+  "queries",
+  "page",
+  "limit",
+  "per_page",
+  "page[size]",
+  "page[number]",
+  "page[cursor]",
+  "from",
+  "to",
+  "from_ts",
+  "to_ts",
+  "compute",
+  "group_by",
+  "facet",
+  "startAt",
+  "time",
+  "formulas",
+  "formula",
+  "interval",
+  // JSON:API envelope
+  "data",
+  "id",
+  "attributes",
+  "relationships",
+  "included",
+  "links",
+  "next",
+  "prev",
+  "self",
+  "last",
+  "first",
+  "meta",
+  "elapsed",
+  "request_id",
+  "warnings",
+  "code",
+  "detail",
+  "title",
+  "errors",
+  "after",
+  "pagination",
+  "next_offset",
+  "offset",
+  "size",
+  // monitors
+  "monitors",
+  "name",
+  "message",
+  "tags",
+  "tag",
+  "creator",
+  "handle",
+  "email",
+  "classification",
+  "last_triggered_ts",
+  "metrics",
+  "notifications",
+  "org_id",
+  "overall_state_modified",
+  "priority",
+  "quality_issues",
+  "scopes",
+  "counts",
+  "count",
+  "muted",
+  "metadata",
+  "page_count",
+  "total_count",
+  "total_filtered_count",
+  "options",
+  "thresholds",
+  "critical",
+  "warning",
+  "ok",
+  "created",
+  "modified",
+  "deleted",
+  "multi",
+  "url",
+  // logs
+  "logs",
+  "content",
+  "host",
+  "service",
+  "timestamp",
+  "nextLogId",
+  "buckets",
+  "by",
+  "computes",
+  "c0",
+  // spans and their standard attributes
+  "custom",
+  "start_timestamp",
+  "end_timestamp",
+  "env",
+  "version",
+  "ingestion_reason",
+  "parent_id",
+  "resource_hash",
+  "resource_name",
+  "retained_by",
+  "single_span",
+  "span_id",
+  "trace_id",
+  "duration",
+  "error",
+  "stack",
+  "http",
+  "status_code",
+  "method",
+  "url_details",
+  "path",
+  "scheme",
+  "useragent",
+  // incidents
+  "incidents",
+  "facets",
+  "total",
+  "archived",
+  "case_id",
+  "customer_impact_duration",
+  "customer_impact_end",
+  "customer_impact_scope",
+  "customer_impact_start",
+  "customer_impacted",
+  "detected",
+  "fields",
+  "value",
+  "incident_type_uuid",
+  "non_datadog_creator",
+  "notification_handles",
+  "display_name",
+  "public_id",
+  "resolved",
+  "time_to_detect",
+  "time_to_internal_response",
+  "time_to_repair",
+  "time_to_resolve",
+  "visibility",
+  "detection_method",
+  "root_cause",
+  "summary",
+  "services",
+  "teams",
+  "attachments",
+  "commander_user",
+  "created_by_user",
+  "impacts",
+  "integrations",
+  "last_modified_by_user",
+  "responders",
+  "user_defined_fields",
+  // SLOs
+  "description",
+  "target",
+  "target_display",
+  "warning_display",
+  "type_id",
+  "numerator",
+  "denominator",
+  "monitor_ids",
+  "monitor_tags",
+  "groups",
+  "group",
+  "created_at",
+  "modified_at",
+  "sli_specification",
+  "target_threshold",
+  "warning_threshold",
+  "overall",
+  "error_budget_remaining",
+  "history",
+  "monitor_modified",
+  "monitor_type",
+  "precision",
+  "preview",
+  "sli_value",
+  "span_precision",
+  "uptime",
+  "series",
+  "res_type",
+  "resp_version",
+  "times",
+  "values",
+  "sum",
+  "aggr",
+  "expression",
+  "metric",
+  "query_index",
+  "scope",
+  "unit",
+  "7d",
+  "30d",
+  "90d",
+  // synthetics
+  "tests",
+  "subtype",
+  "locations",
+  "monitor_id",
+  "config",
+  "results",
+  "check_time",
+  "check_version",
+  "probe_dc",
+  "result_id",
+  "result",
+  "passed",
+  "timings",
+  "failure",
+  "errorMessage",
+  "tick_every",
+  "assertions",
+  "last_timestamp_fetched",
+  // application keys
+  "last4",
+  "last_used_at",
+  "owned_by",
+  // metrics timeseries
+  "group_tags",
+  "family",
+  "plural",
+  "scale_factor",
+  "short_name",
+]);
+
+/**
+ * Tag keys Datadog itself defines (unified service tagging and the tags its
+ * tracers and integrations set). Any other tag key becomes a placeholder.
+ */
+const DATADOG_TAG_KEYS: ReadonlySet<string> = new Set([
+  ...Object.keys(TAG_VALUES),
+  "env",
+  "service",
+  "version",
+  "host",
+  "source",
+  "region",
+  "availability-zone",
+  "operation_name",
+  "resource_name",
+  "http.method",
+  "http.status_code",
+]);
+
+/** Keys whose values name the same thing as another key's, so they share placeholders. */
+const SAME_PLACEHOLDERS: Record<string, string> = { parent_id: "span_id" };
 
 /** Own-property lookup: a key such as `constructor` must not resolve through the prototype chain. */
 function listed(table: Record<string, ReadonlySet<string>>, key: string, value: string): boolean {
@@ -129,6 +404,20 @@ export class Pseudonyms {
   private readonly strings = new Map<string, string>();
   private readonly numbers = new Map<number, number>();
   private readonly emails = new Map<string, string>();
+  private readonly keys = new Map<string, string>();
+
+  /** A key Datadog defines stays; any other maps to a stable `key-N`. */
+  key(name: string, known: ReadonlySet<string> = DATADOG_KEYS): string {
+    if (known.has(name)) {
+      return name;
+    }
+    let out = this.keys.get(name);
+    if (out === undefined) {
+      out = `key-${this.keys.size + 1}`;
+      this.keys.set(name, out);
+    }
+    return out;
+  }
 
   string(key: string, value: string): string {
     let out = this.strings.get(`${key}\0${value}`);
@@ -169,13 +458,19 @@ function sanitizeTag(tag: string, pseudo: Pseudonyms): string {
   }
   const key = tag.slice(0, colon);
   const value = tag.slice(colon + 1);
+  const safe = pseudo.key(key, DATADOG_TAG_KEYS);
   if (isSensitiveKey(key)) {
-    return `${key}:${REDACTED}`;
+    return `${safe}:${REDACTED}`;
   }
-  return listed(TAG_VALUES, key, value) ? tag : `${key}:${pseudo.string(key, value)}`;
+  return listed(TAG_VALUES, key, value) ? tag : `${safe}:${pseudo.string(safe, value)}`;
 }
 
-export function sanitize(input: unknown, pseudo: Pseudonyms = new Pseudonyms()): unknown {
+/**
+ * Sanitizes `input` as if it sat under `key`. Decisions (enum lists, identifier
+ * numbers, sensitive keys) read the original key; anything written out uses the
+ * key's safe name, so an org-defined key never reaches a placeholder either.
+ */
+export function sanitize(input: unknown, pseudo: Pseudonyms = new Pseudonyms(), key = ""): unknown {
   const walk = (node: unknown, key: string): unknown => {
     if (Array.isArray(node)) {
       return node.map((item) =>
@@ -185,12 +480,13 @@ export function sanitize(input: unknown, pseudo: Pseudonyms = new Pseudonyms()):
     if (node !== null && typeof node === "object") {
       const out: Record<string, unknown> = {};
       for (const [k, v] of Object.entries(node)) {
+        const safe = pseudo.key(k);
         if (isSensitiveKey(k) && v !== null && v !== "" && typeof v !== "boolean") {
-          out[k] = REDACTED;
+          out[safe] = REDACTED;
         } else if (k === "tags" || k === "tag_names") {
-          out[k] = walk(v, "tags");
+          out[safe] = walk(v, "tags");
         } else {
-          out[k] = walk(v, k);
+          out[safe] = walk(v, k);
         }
       }
       return out;
@@ -213,9 +509,17 @@ export function sanitize(input: unknown, pseudo: Pseudonyms = new Pseudonyms()):
     if (listed(ENUM_VALUES, key, node)) {
       return node;
     }
-    return pseudo.string(key, node);
+    return pseudo.string(
+      Object.hasOwn(SAME_PLACEHOLDERS, key) ? (SAME_PLACEHOLDERS[key] as string) : pseudo.key(key),
+      node,
+    );
   };
-  return walk(input, "");
+  return walk(input, key);
+}
+
+/** Raised by `assertClean`; its message names only the kind of leak, never the value. */
+export class UnsafeOutputError extends Error {
+  override name = "UnsafeOutputError";
 }
 
 /**
@@ -226,21 +530,21 @@ export function sanitize(input: unknown, pseudo: Pseudonyms = new Pseudonyms()):
 export function assertClean(serialized: string, secrets: readonly string[]): void {
   for (const secret of secrets) {
     if (secret.length >= 8 && serialized.includes(secret)) {
-      throw new Error("a recording contains a credential value; nothing was written");
+      throw new UnsafeOutputError("a recording contains a credential value; nothing was written");
     }
   }
   if (/\b[0-9a-f]{32,}\b/i.test(serialized.replace(/"(trace_id|span_id|id)":\s*"[^"]*"/g, ""))) {
-    throw new Error("a recording contains a long hex string that could be a key; nothing was written");
+    throw new UnsafeOutputError("a recording contains a long hex string that could be a key; nothing was written");
   }
   const emails = serialized.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g) ?? [];
   if (emails.some((e) => !e.endsWith("@example.invalid"))) {
-    throw new Error("a recording contains an unmasked email; nothing was written");
+    throw new UnsafeOutputError("a recording contains an unmasked email; nothing was written");
   }
   if (
     /[a-z0-9-]+\.(?:[a-z0-9-]+\.)*(?:datadoghq\.(?:com|eu)|ddog-gov\.com)\b/i.test(
       serialized.replace(/https:\/\/example\.invalid\/[^"]*/g, ""),
     )
   ) {
-    throw new Error("a recording contains an org hostname; nothing was written");
+    throw new UnsafeOutputError("a recording contains an org hostname; nothing was written");
   }
 }

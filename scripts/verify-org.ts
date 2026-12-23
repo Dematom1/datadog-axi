@@ -17,7 +17,7 @@ import { Seam, type CallInput, type FetchLike } from "../src/seam.js";
 import { apiBaseUrl, normalizeSite } from "../src/sites.js";
 import type { Target } from "../src/target.js";
 import { isoUtc } from "../src/time.js";
-import { assertClean, Pseudonyms, sanitize } from "./sanitize.js";
+import { assertClean, Pseudonyms, sanitize, UnsafeOutputError } from "./sanitize.js";
 
 /**
  * Read-only check of datadog-axi's assumptions against a real org: the
@@ -30,6 +30,10 @@ import { assertClean, Pseudonyms, sanitize } from "./sanitize.js";
  *   node dist/scripts/verify-org.js --record   also write sanitized recordings to test/recordings
  *   node dist/scripts/verify-org.js --report <file>   also append the verdicts to a file (for runs whose stdout is not shown)
  *
+ * A verdict's evidence is fixed wording and counts; anything the org returned
+ * goes in `observed`, which passes through the recording sanitizer before it
+ * is printed or reported, so the report carries no org-defined names either.
+ *
  * Exit code: 0 when no check differs, 1 when one does, 2 when the run cannot start.
  */
 
@@ -39,7 +43,10 @@ interface Check {
   claim: string;
   verdict: Verdict;
   evidence: string;
+  /** Values the org returned: a label, the value, and the key whose sanitizer rules apply (default: the label). */
+  observed?: Observed[];
 }
+type Observed = [label: string, value: unknown, key?: string];
 
 interface Recording {
   operation: string;
@@ -99,8 +106,8 @@ const seam = new Seam({
 });
 
 const checks: Check[] = [];
-const record = (id: string, v: Verdict, claim: string, evidence: string) =>
-  checks.push({ id, claim, verdict: v, evidence });
+const record = (id: string, v: Verdict, claim: string, evidence: string, observed?: Observed[]) =>
+  checks.push({ id, claim, verdict: v, evidence, observed });
 
 async function call<T = unknown>(
   operation: string,
@@ -145,7 +152,8 @@ async function monitors(): Promise<void> {
       "monitor-status-or",
       r.data.monitors.length === 0 ? "skipped" : bad.length === 0 ? "confirmed" : "differs",
       `monitor search accepts ${query}`,
-      `${r.data.monitors.length} monitors; statuses ${JSON.stringify(statuses)}`,
+      `${r.data.monitors.length} monitors`,
+      [["status", statuses]],
     );
   }
 
@@ -160,9 +168,13 @@ async function monitors(): Promise<void> {
       "monitor-counts",
       wellShaped ? "confirmed" : "differs",
       "counts.status is [{name, count}]",
+      wellShaped ? `${entries.length} status names` : "counts as returned",
       wellShaped
-        ? `names ${JSON.stringify(entries.map((e) => e.name))}; statusCounts() keys ${JSON.stringify(Object.keys(statusCounts(all.data)))}`
-        : `counts: ${JSON.stringify(all.data.counts)}`,
+        ? [
+            ["names", entries.map((e) => e.name), "status"],
+            ["statusCounts() keys", Object.keys(statusCounts(all.data)), "status"],
+          ]
+        : [["counts", all.data.counts]],
     );
   }
 
@@ -184,7 +196,13 @@ async function monitors(): Promise<void> {
     "monitor-sort-across-pages",
     pages.length < 6 ? "skipped" : monotone ? "confirmed" : "differs",
     "sort=status,asc puts alerting and no-data monitors first across pages",
-    `status order over 3 pages of 5: ${JSON.stringify(pages)}; ${monotone ? "in CLI severity order" : `severity order would be ${JSON.stringify(sortedLocally)}`}`,
+    `status order over 3 pages of 5, ${monotone ? "in CLI severity order" : "not in CLI severity order, which would be"}`,
+    monotone
+      ? [["status", pages]]
+      : [
+          ["status", pages],
+          ["severity order", sortedLocally, "status"],
+        ],
   );
 }
 
@@ -281,7 +299,7 @@ async function spans(): Promise<void> {
       "span-error-markers",
       flagged === spans.length ? "confirmed" : "differs",
       "isError() recognises every span that status:error returns",
-      `${flagged} of ${spans.length} flagged; markers seen: ${JSON.stringify([...markers])}`,
+      `${flagged} of ${spans.length} flagged; markers seen: ${[...markers].join(", ") || "none"}`,
     );
   }
 
@@ -401,7 +419,8 @@ async function slos(): Promise<void> {
     "slo-history",
     ok ? "confirmed" : "differs",
     "data.overall.error_budget_remaining is absent or {target: number}",
-    `error_budget_remaining: ${budget === undefined ? "absent" : budget === null ? "null" : JSON.stringify(Object.keys(budget as object))}`,
+    `error_budget_remaining: ${budget === undefined ? "absent" : budget === null ? "null" : typeof budget}`,
+    budget !== null && typeof budget === "object" ? [["timeframes", Object.keys(budget), "timeframe"]] : undefined,
   );
 }
 
@@ -475,7 +494,8 @@ async function platform(): Promise<void> {
         "doctor-scopes",
         unknown.length === 0 ? "confirmed" : "differs",
         "every scope on a read-scoped key is one datadog-axi's setup guide names",
-        `scopes: ${JSON.stringify(scopes)}${unknown.length > 0 ? `; not in the guide: ${JSON.stringify(unknown)}` : ""}`,
+        `${scopes.length} scopes, ${unknown.length} not in the guide`,
+        unknown.length > 0 ? [["not in the guide", unknown, "scopes"]] : undefined,
       );
     }
   }
@@ -487,7 +507,9 @@ async function platform(): Promise<void> {
     "rate-limit-headers",
     "error" in probe ? "skipped" : expected.every((h) => names.includes(h)) ? "confirmed" : "differs",
     "responses carry x-ratelimit-limit, -remaining, -reset and -name",
-    "error" in probe ? probe.error : `headers seen: ${JSON.stringify(names)}`,
+    "error" in probe
+      ? probe.error
+      : `headers seen: ${expected.filter((h) => names.includes(h)).join(", ") || "none"}; ${names.filter((h) => !expected.includes(h)).length} others`,
   );
 
   const w = window(60_000);
@@ -530,24 +552,43 @@ async function platform(): Promise<void> {
   );
 }
 
+/**
+ * An exception's message can quote response text (JSON.parse does), so only
+ * its class reaches the verdict; the message goes to stderr, never the report.
+ */
+function errorKind(error: unknown): string {
+  if (error instanceof UnsafeOutputError) {
+    return error.message;
+  }
+  console.error(error);
+  return error instanceof Error ? `${error.name} (details on stderr)` : "failed";
+}
+
 for (const step of [monitors, logs, spans, incidents, slos, synthetics, platform]) {
   try {
     await step();
   } catch (error) {
-    record(step.name, "skipped", `${step.name} step`, error instanceof Error ? error.message : "failed");
+    record(step.name, "skipped", `${step.name} step`, errorKind(error));
   }
 }
 
 const reportIndex = process.argv.indexOf("--report");
 const reportPath = reportIndex === -1 ? undefined : process.argv[reportIndex + 1];
+// One mapping for recordings and report, so a placeholder means the same value in both.
+const pseudo = new Pseudonyms();
 const emit = (text: string) => {
-  console.log(text);
-  if (reportPath) appendFileSync(reportPath, `${text}\n`);
+  let safe = text;
+  try {
+    assertClean(text, [apiKey, appKey]);
+  } catch (error) {
+    safe = `line withheld: ${errorKind(error)}`;
+  }
+  console.log(safe);
+  if (reportPath) appendFileSync(reportPath, `${safe}\n`);
 };
 
 if (RECORD) {
   try {
-    const pseudo = new Pseudonyms();
     const dir = join(root, "test", "recordings");
     mkdirSync(dir, { recursive: true });
     for (const [name, rec] of recordings) {
@@ -557,11 +598,14 @@ if (RECORD) {
     }
     emit(`wrote ${recordings.size} recordings to ${dir}`);
   } catch (error) {
-    emit(`recording failed: ${error instanceof Error ? error.message : "unknown"}`);
+    emit(`recording failed: ${errorKind(error)}`);
   }
 }
 
 for (const c of checks) {
-  emit(`${c.verdict.padEnd(9)} ${c.id}: ${c.claim}\n          ${c.evidence}`);
+  const observed = (c.observed ?? []).map(
+    ([label, value, key = label]) => `; ${label} ${JSON.stringify(sanitize(value, pseudo, key))}`,
+  );
+  emit(`${c.verdict.padEnd(9)} ${c.id}: ${c.claim}\n          ${c.evidence}${observed.join("")}`);
 }
 process.exit(checks.some((c) => c.verdict === "differs") ? 1 : 0);
