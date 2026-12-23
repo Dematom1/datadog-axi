@@ -1,5 +1,5 @@
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { appendFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { AxiError } from "axi-sdk-js";
 import {
@@ -17,7 +17,9 @@ import { Seam, type CallInput, type FetchLike } from "../src/seam.js";
 import { apiBaseUrl, normalizeSite } from "../src/sites.js";
 import type { Target } from "../src/target.js";
 import { isoUtc } from "../src/time.js";
+import { MANIFEST, PreviousSetMovedError, writeRecordingSet, type Recording } from "./recordings.js";
 import { assertClean, Pseudonyms, sanitize, UnsafeOutputError } from "./sanitize.js";
+import { openReport, parseVerifyArgs, VerifyArgsError } from "./verify-args.js";
 
 /**
  * Read-only check of datadog-axi's assumptions against a real org: the
@@ -27,14 +29,20 @@ import { assertClean, Pseudonyms, sanitize, UnsafeOutputError } from "./sanitize
  * only registered read operations can run; the POST-based ones are searches.
  *
  *   node dist/scripts/verify-org.js            print the verdicts
- *   node dist/scripts/verify-org.js --record   also write sanitized recordings to test/recordings
+ *   node dist/scripts/verify-org.js --record   also replace test/recordings with this run's sanitized recordings
  *   node dist/scripts/verify-org.js --report <file>   also append the verdicts to a file (for runs whose stdout is not shown)
+ *
+ * The recordings folder only ever holds one completed run's files, listed in
+ * its manifest (see recordings.ts); the report file must lie outside it.
  *
  * A verdict's evidence is fixed wording and counts; anything the org returned
  * goes in `observed`, which passes through the recording sanitizer before it
  * is printed or reported, so the report carries no org-defined names either.
  *
- * Exit code: 0 when no check differs, 1 when one does, 2 when the run cannot start.
+ * Exit code: 0 when no check differs, 1 when one does, 2 when the run cannot
+ * start (bad arguments, keys or site, or a report file that cannot be opened
+ * or is a recording), 3 when a requested report or recording could not be
+ * written; the verdicts are printed in every case but 2.
  */
 
 type Verdict = "confirmed" | "differs" | "skipped";
@@ -48,16 +56,19 @@ interface Check {
 }
 type Observed = [label: string, value: unknown, key?: string];
 
-interface Recording {
-  operation: string;
-  request: { query?: unknown; body?: unknown };
-  /** Rate-limit headers the response carried, names and values. */
-  rateLimitHeaders: Record<string, string>;
-  response: unknown;
-}
-
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const RECORD = process.argv.includes("--record");
+const recordingsDir = join(root, "test", "recordings");
+let RECORD: boolean;
+let reportPath: string | undefined;
+try {
+  ({ record: RECORD, report: reportPath } = parseVerifyArgs(process.argv.slice(2), recordingsDir));
+} catch (error) {
+  if (!(error instanceof VerifyArgsError)) {
+    throw error;
+  }
+  console.error(error.message);
+  process.exit(2);
+}
 
 const apiKey = process.env.DD_API_KEY?.trim() ?? "";
 const appKey = (process.env.DD_APP_KEY ?? process.env.DD_APPLICATION_KEY ?? "").trim();
@@ -70,6 +81,17 @@ try {
   site = normalizeSite(process.env.DD_SITE?.trim() || "datadoghq.com");
 } catch (error) {
   console.error(error instanceof Error ? error.message : "DD_SITE is not a valid Datadog site");
+  process.exit(2);
+}
+// Opened before any request, and written through this descriptor alone; see openReport.
+let reportFd: number | undefined;
+try {
+  reportFd = reportPath === undefined ? undefined : openReport(reportPath, recordingsDir);
+} catch (error) {
+  if (!(error instanceof VerifyArgsError)) {
+    throw error;
+  }
+  console.error(error.message);
   process.exit(2);
 }
 
@@ -572,10 +594,9 @@ for (const step of [monitors, logs, spans, incidents, slos, synthetics, platform
   }
 }
 
-const reportIndex = process.argv.indexOf("--report");
-const reportPath = reportIndex === -1 ? undefined : process.argv[reportIndex + 1];
 // One mapping for recordings and report, so a placeholder means the same value in both.
 const pseudo = new Pseudonyms();
+let reportFailed = false;
 const emit = (text: string) => {
   let safe = text;
   try {
@@ -584,21 +605,43 @@ const emit = (text: string) => {
     safe = `line withheld: ${errorKind(error)}`;
   }
   console.log(safe);
-  if (reportPath) appendFileSync(reportPath, `${safe}\n`);
+  if (reportFd !== undefined && !reportFailed) {
+    try {
+      appendFileSync(reportFd, `${safe}\n`);
+    } catch (error) {
+      // Said once, on stderr; the verdicts still print, and the run exits 3.
+      reportFailed = true;
+      console.error(`could not append to the --report file: ${errorKind(error)}`);
+    }
+  }
 };
 
+let recordingFailed = false;
 if (RECORD) {
   try {
-    const dir = join(root, "test", "recordings");
-    mkdirSync(dir, { recursive: true });
+    // Every file is sanitized and checked before any is written, so a refusal writes nothing.
+    const files = new Map<string, string>();
     for (const [name, rec] of recordings) {
       const clean = JSON.stringify(sanitize(rec, pseudo), null, 2) + "\n";
       assertClean(clean, [apiKey, appKey]);
-      writeFileSync(join(dir, `${name}.json`), clean, "utf-8");
+      files.set(name, clean);
     }
-    emit(`wrote ${recordings.size} recordings to ${dir}`);
+    const { manifest, leftover } = writeRecordingSet(recordingsDir, files);
+    emit(
+      `wrote ${files.size} recordings to ${relative(root, recordingsDir)}, listed in ${MANIFEST} as run ${manifest.run}`,
+    );
+    if (leftover !== undefined) {
+      emit(`the previous recordings could not be removed from ${relative(root, leftover)}; delete that folder`);
+    }
   } catch (error) {
-    emit(`recording failed: ${errorKind(error)}`);
+    recordingFailed = true;
+    if (error instanceof PreviousSetMovedError) {
+      emit(
+        `recording failed, and the previous recordings could not be put back; they are in ${relative(root, error.retired)}: ${errorKind(error.cause)}`,
+      );
+    } else {
+      emit(`recording failed, the previous recordings are unchanged: ${errorKind(error)}`);
+    }
   }
 }
 
@@ -608,4 +651,4 @@ for (const c of checks) {
   );
   emit(`${c.verdict.padEnd(9)} ${c.id}: ${c.claim}\n          ${c.evidence}${observed.join("")}`);
 }
-process.exit(checks.some((c) => c.verdict === "differs") ? 1 : 0);
+process.exit(recordingFailed || reportFailed ? 3 : checks.some((c) => c.verdict === "differs") ? 1 : 0);
