@@ -65,6 +65,15 @@ describe("recording sets", () => {
     expect(() => readRecordingSet(other)).toThrow(/logs-search\.json is listed by run .* but missing/);
   });
 
+  it("refuses a manifest whose files field is not a filename-to-digest object", () => {
+    const dir = scratch();
+    writeRecordingSet(dir, new Map());
+    writeFileSync(join(dir, MANIFEST), JSON.stringify({ run: "x", files: [] }));
+    expect(() => readRecordingSet(dir)).toThrow(/manifest\.json has an invalid shape/);
+    writeFileSync(join(dir, MANIFEST), JSON.stringify({ run: "", files: {} }));
+    expect(() => readRecordingSet(dir)).toThrow(/manifest\.json has an invalid shape/);
+  });
+
   it("refuses a folder whose manifest is missing or cut short", () => {
     const dir = scratch();
     writeRecordingSet(dir, new Map([["logs-search", "{}\n"]]));

@@ -99,7 +99,19 @@ export function readRecordingSet(dir: string): { run: string; recordings: Map<st
   } catch {
     throw new RecordingSetError(`${MANIFEST} is missing or unreadable, so the folder is not a completed run`);
   }
-  const listed = Object.keys(manifest.files ?? {});
+  if (
+    !manifest ||
+    typeof manifest.run !== "string" ||
+    !manifest.run ||
+    !manifest.files ||
+    typeof manifest.files !== "object" ||
+    Array.isArray(manifest.files) ||
+    Object.getPrototypeOf(manifest.files) !== Object.prototype ||
+    Object.entries(manifest.files).some(([name, hash]) => !NAME.test(name.replace(/\.json$/, "")) || typeof hash !== "string")
+  ) {
+    throw new RecordingSetError(`${MANIFEST} has an invalid shape, so the folder is not a completed run`);
+  }
+  const listed = Object.keys(manifest.files);
   for (const name of readdirSync(dir)) {
     if (name !== MANIFEST && !Object.hasOwn(manifest.files, name)) {
       throw new RecordingSetError(`${name} is not part of run ${manifest.run}`);
