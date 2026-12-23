@@ -257,6 +257,8 @@ The response shapes and some behavior come from Datadog's API documentation. The
 - incident `state`/`severity` attribute placement, SLO history `error_budget_remaining`, and synthetic result shapes
 - scope names behind `doctor`'s write-capability check, rate-limit header names, and permissions for POST-based reads
 
+The read-only check for each item above is `npm run verify:org`. It takes `DD_API_KEY`, `DD_APP_KEY` and `DD_SITE` from the environment, calls only registered read operations, and prints one verdict per item. `-- --record` also writes sanitized recordings to `test/recordings`, and `-- --report <file>` appends the verdicts to a file. Until a real run clears the list above, every item on it remains unverified.
+
 ## Releasing
 
 The release workflow stages each package version on npm and reports its stage ID and package version in the GitHub job summary. The `npm-publish` GitHub environment restricts publishing to `main` and `v*` tags, and the npm trusted publisher must use that environment. The summary directs the maintainer to run `axi-approve`; a staged version is not live on npm until approved with 2FA. For release approval and merge mechanics, see [Contributing](https://github.com/Dematom1/datadog-axi/blob/main/CONTRIBUTING.md).

@@ -55,7 +55,8 @@
     "format:check": "prettier --check .",
     "build:skill": "npm run build && node dist/scripts/build-skill.js",
     "check:skill": "npm run build && node dist/scripts/build-skill.js --check",
-    "prepack": "npm run build && node dist/scripts/build-skill.js --check"
+    "prepack": "npm run build && node dist/scripts/build-skill.js --check",
+    "verify:org": "npm run build && node dist/scripts/verify-org.js"
   },
   "dependencies": {
     "@napi-rs/keyring": "2.1.1",
