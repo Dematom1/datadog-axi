@@ -597,7 +597,7 @@ const emit = (text: string) => {
     try {
       appendFileSync(reportPath, `${safe}\n`);
     } catch (error) {
-      // Once, on stderr: the verdicts still print and the exit code still reflects them.
+      // Said once, on stderr; the verdicts still print, and the run exits 3.
       reportFailed = true;
       console.error(`could not append to the --report file: ${errorKind(error)}`);
     }
