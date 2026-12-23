@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -31,10 +31,10 @@ describe("recording sets", () => {
     );
     const second = writeRecordingSet(dir, new Map([["logs-search", '{"a":3}\n']]));
 
-    expect(second.run).not.toBe(first.run);
+    expect(second.manifest.run).not.toBe(first.manifest.run);
     expect(readdirSync(dir).sort()).toEqual(["logs-search.json", MANIFEST]);
     const set = readRecordingSet(dir);
-    expect(set.run).toBe(second.run);
+    expect(set.run).toBe(second.manifest.run);
     expect([...set.recordings]).toEqual([["logs-search", { a: 3 }]]);
     expect(readdirSync(join(dir, "..")).sort()).toEqual(["recordings"]);
   });
@@ -83,11 +83,25 @@ describe("recording sets", () => {
     expect(() => readRecordingSet(dir)).toThrow(/manifest\.json is missing or unreadable/);
   });
 
+  // Review of the recording-set change: once the new set is in place, a failed cleanup must not read as a failed run.
+  it("reports a previous set it could not remove without undoing the new one", () => {
+    const dir = scratch();
+    writeRecordingSet(dir, new Map([["slo-history", "{}\n"]]));
+    chmodSync(dir, 0o500);
+    const written = writeRecordingSet(dir, new Map([["logs-search", "{}\n"]]));
+    expect(written.leftover).toBeDefined();
+    chmodSync(written.leftover!, 0o700);
+    expect(readdirSync(written.leftover!)).toContain("slo-history.json");
+    const set = readRecordingSet(dir);
+    expect(set.run).toBe(written.manifest.run);
+    expect([...set.recordings.keys()]).toEqual(["logs-search"]);
+  });
+
   it("leaves the previous set untouched when a run is refused", () => {
     const dir = scratch();
     const kept = writeRecordingSet(dir, new Map([["logs-search", "{}\n"]]));
     expect(() => writeRecordingSet(dir, new Map([["Logs/../x", "{}\n"]]))).toThrow(/not lowercase letters/);
-    expect(readRecordingSet(dir).run).toBe(kept.run);
+    expect(readRecordingSet(dir).run).toBe(kept.manifest.run);
     expect(readdirSync(join(dir, ".."))).toEqual(["recordings"]);
   });
 });

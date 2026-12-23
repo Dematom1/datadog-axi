@@ -42,9 +42,13 @@ function digest(text: string): string {
 /**
  * Replaces `dir` with a folder holding `files` (recording name to its checked
  * JSON text) and their manifest. Every text must already have passed the
- * sanitizer's checks: nothing here inspects content.
+ * sanitizer's checks: nothing here inspects content. `leftover` names the
+ * previous set's folder when it could not be removed after the swap.
  */
-export function writeRecordingSet(dir: string, files: ReadonlyMap<string, string>): Manifest {
+export function writeRecordingSet(
+  dir: string,
+  files: ReadonlyMap<string, string>,
+): { manifest: Manifest; leftover?: string } {
   for (const name of files.keys()) {
     if (!NAME.test(name)) {
       throw new Error(`recording name ${JSON.stringify(name)} is not lowercase letters, digits and dashes`);
@@ -80,8 +84,13 @@ export function writeRecordingSet(dir: string, files: ReadonlyMap<string, string
       }
       throw error;
     }
-    rmSync(retired, { recursive: true, force: true });
-    return manifest;
+    // The new set is in place from here on, so a failed cleanup is reported, not thrown.
+    try {
+      rmSync(retired, { recursive: true, force: true });
+    } catch {
+      return { manifest, leftover: retired };
+    }
+    return { manifest };
   } finally {
     rmSync(staging, { recursive: true, force: true });
   }

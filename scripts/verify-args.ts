@@ -1,4 +1,4 @@
-import { statSync } from "node:fs";
+import { lstatSync, readlinkSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 
@@ -31,35 +31,59 @@ export function parseVerifyArgs(argv: readonly string[], recordingsDir: string):
   } catch (error) {
     throw new VerifyArgsError(error instanceof Error ? error.message : String(error));
   }
-  if (values.report !== undefined && isInside(values.report, recordingsDir)) {
+  if (values.report === "") {
+    throw new VerifyArgsError("--report needs a file path; leave it out for no report");
+  }
+  let inside: boolean;
+  try {
+    inside = values.report !== undefined && isInside(values.report, recordingsDir);
+  } catch (error) {
+    throw new VerifyArgsError(`--report cannot be checked: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  if (inside) {
     throw new VerifyArgsError("--report must not point into the recordings folder; choose a file outside it");
   }
   return { record: values.record === true, report: values.report };
 }
 
 /**
- * True when `path` is `dir` or lies under it, by name or as the same folder
- * reached another way (a symlink, or other letter case on a case-insensitive
- * disk), which only a folder that exists can show.
+ * True when `path` is `dir` or lies under it as the filesystem resolves both:
+ * through links (a file link to a recording too), `..` after a linked folder,
+ * an alias of a parent when `dir` does not exist yet, and letter case on a
+ * case-insensitive disk.
  */
 export function isInside(path: string, dir: string): boolean {
-  const target = resolve(dir);
-  const candidate = resolve(path);
-  const rel = relative(target, candidate);
-  if (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel)) {
-    return true;
+  const rel = relative(canonical(dir), canonical(path));
+  return rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+}
+
+const MAX_LINKS = 40;
+
+/**
+ * The longest existing prefix of `path` as the operating system resolves it,
+ * followed by the segments that do not exist yet. A dangling link is followed
+ * to its target, since writing through it creates the target.
+ */
+function canonical(path: string, links = 0): string {
+  if (links > MAX_LINKS) {
+    throw new Error(`too many links resolving ${path}`);
   }
-  const folder = statSync(target, { throwIfNoEntry: false });
-  if (folder === undefined) {
-    return false;
-  }
-  for (let at = candidate; ; at = dirname(at)) {
-    const s = statSync(at, { throwIfNoEntry: false });
-    if (s !== undefined && s.dev === folder.dev && s.ino === folder.ino) {
-      return true;
+  // Not resolve(): it would drop `link/..` before the filesystem could follow the link.
+  const parts = (isAbsolute(path) ? path : `${process.cwd()}${sep}${path}`).split(sep);
+  for (let k = parts.length; k > 1; k--) {
+    const prefix = parts.slice(0, k).join(sep);
+    const rest = parts.slice(k);
+    try {
+      return resolve(realpathSync.native(prefix), ...rest);
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== "ENOENT" && code !== "ENOTDIR") {
+        throw error;
+      }
     }
-    if (dirname(at) === at) {
-      return false;
+    if (lstatSync(prefix, { throwIfNoEntry: false })?.isSymbolicLink()) {
+      return canonical(resolve(dirname(prefix), readlinkSync(prefix), ...rest), links + 1);
     }
   }
+  return resolve(parts.join(sep));
 }

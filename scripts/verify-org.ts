@@ -584,6 +584,7 @@ for (const step of [monitors, logs, spans, incidents, slos, synthetics, platform
 
 // One mapping for recordings and report, so a placeholder means the same value in both.
 const pseudo = new Pseudonyms();
+let reportFailed = false;
 const emit = (text: string) => {
   let safe = text;
   try {
@@ -592,7 +593,15 @@ const emit = (text: string) => {
     safe = `line withheld: ${errorKind(error)}`;
   }
   console.log(safe);
-  if (reportPath) appendFileSync(reportPath, `${safe}\n`);
+  if (reportPath !== undefined && !reportFailed) {
+    try {
+      appendFileSync(reportPath, `${safe}\n`);
+    } catch (error) {
+      // Once, on stderr: the verdicts still print and the exit code still reflects them.
+      reportFailed = true;
+      console.error(`could not append to the --report file: ${errorKind(error)}`);
+    }
+  }
 };
 
 let recordingFailed = false;
@@ -605,10 +614,13 @@ if (RECORD) {
       assertClean(clean, [apiKey, appKey]);
       files.set(name, clean);
     }
-    const manifest = writeRecordingSet(recordingsDir, files);
+    const { manifest, leftover } = writeRecordingSet(recordingsDir, files);
     emit(
       `wrote ${files.size} recordings to ${relative(root, recordingsDir)}, listed in ${MANIFEST} as run ${manifest.run}`,
     );
+    if (leftover !== undefined) {
+      emit(`the previous recordings could not be removed from ${relative(root, leftover)}; delete that folder`);
+    }
   } catch (error) {
     recordingFailed = true;
     emit(`recording failed, the previous recordings are unchanged: ${errorKind(error)}`);
