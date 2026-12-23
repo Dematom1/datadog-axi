@@ -104,6 +104,13 @@ describe("recording sets", () => {
     expect(readRecordingSet(dir).run).toBe(kept.manifest.run);
     expect(readdirSync(join(dir, ".."))).toEqual(["recordings"]);
   });
+
+  // Review of the recording-set change: a recording named after the manifest would be overwritten by it.
+  it("refuses a recording named manifest", () => {
+    const dir = scratch();
+    expect(() => writeRecordingSet(dir, new Map([["manifest", "{}\n"]]))).toThrow(/overwritten by the manifest/);
+    expect(readdirSync(join(dir, ".."))).toEqual([]);
+  });
 });
 
 /**

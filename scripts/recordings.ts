@@ -34,6 +34,22 @@ export class RecordingSetError extends Error {
   override name = "RecordingSetError";
 }
 
+/**
+ * Raised by `writeRecordingSet` when the new set could not be installed and
+ * the previous set could not be put back either, as when another run
+ * installed its own set in between. The previous set is then in `retired`;
+ * `cause` is the install error.
+ */
+export class PreviousSetMovedError extends Error {
+  override name = "PreviousSetMovedError";
+  constructor(
+    readonly retired: string,
+    cause: unknown,
+  ) {
+    super(`the new set was not installed and the previous set could not be put back`, { cause });
+  }
+}
+
 // base64, not hex: assertClean treats a long hex run as a possible key.
 function digest(text: string): string {
   return `sha256-${createHash("sha256").update(text, "utf-8").digest("base64")}`;
@@ -52,6 +68,9 @@ export function writeRecordingSet(
   for (const name of files.keys()) {
     if (!NAME.test(name)) {
       throw new Error(`recording name ${JSON.stringify(name)} is not lowercase letters, digits and dashes`);
+    }
+    if (`${name}.json` === MANIFEST) {
+      throw new Error(`recording name ${JSON.stringify(name)} would be overwritten by the manifest`);
     }
   }
   mkdirSync(dirname(dir), { recursive: true });
@@ -76,11 +95,16 @@ export function writeRecordingSet(
       }
     }
     try {
-      // Fails when another run swapped its own set in first; that set stays.
+      // Fails when another run installed its own set in between; that set stays,
+      // so putting the previous set back fails too.
       renameSync(staging, dir);
     } catch (error) {
       if (moved) {
-        renameSync(retired, dir);
+        try {
+          renameSync(retired, dir);
+        } catch {
+          throw new PreviousSetMovedError(retired, error);
+        }
       }
       throw error;
     }

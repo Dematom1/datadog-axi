@@ -17,9 +17,9 @@ import { Seam, type CallInput, type FetchLike } from "../src/seam.js";
 import { apiBaseUrl, normalizeSite } from "../src/sites.js";
 import type { Target } from "../src/target.js";
 import { isoUtc } from "../src/time.js";
-import { MANIFEST, writeRecordingSet, type Recording } from "./recordings.js";
+import { MANIFEST, PreviousSetMovedError, writeRecordingSet, type Recording } from "./recordings.js";
 import { assertClean, Pseudonyms, sanitize, UnsafeOutputError } from "./sanitize.js";
-import { parseVerifyArgs, VerifyArgsError } from "./verify-args.js";
+import { openReport, parseVerifyArgs, VerifyArgsError } from "./verify-args.js";
 
 /**
  * Read-only check of datadog-axi's assumptions against a real org: the
@@ -40,8 +40,9 @@ import { parseVerifyArgs, VerifyArgsError } from "./verify-args.js";
  * is printed or reported, so the report carries no org-defined names either.
  *
  * Exit code: 0 when no check differs, 1 when one does, 2 when the run cannot
- * start (bad arguments, keys or site), 3 when a requested report or recording
- * could not be written; the verdicts are printed in every case but 2.
+ * start (bad arguments, keys or site, or a report file that cannot be opened
+ * or is a recording), 3 when a requested report or recording could not be
+ * written; the verdicts are printed in every case but 2.
  */
 
 type Verdict = "confirmed" | "differs" | "skipped";
@@ -80,6 +81,17 @@ try {
   site = normalizeSite(process.env.DD_SITE?.trim() || "datadoghq.com");
 } catch (error) {
   console.error(error instanceof Error ? error.message : "DD_SITE is not a valid Datadog site");
+  process.exit(2);
+}
+// Opened before any request, and written through this descriptor alone; see openReport.
+let reportFd: number | undefined;
+try {
+  reportFd = reportPath === undefined ? undefined : openReport(reportPath, recordingsDir);
+} catch (error) {
+  if (!(error instanceof VerifyArgsError)) {
+    throw error;
+  }
+  console.error(error.message);
   process.exit(2);
 }
 
@@ -593,9 +605,9 @@ const emit = (text: string) => {
     safe = `line withheld: ${errorKind(error)}`;
   }
   console.log(safe);
-  if (reportPath !== undefined && !reportFailed) {
+  if (reportFd !== undefined && !reportFailed) {
     try {
-      appendFileSync(reportPath, `${safe}\n`);
+      appendFileSync(reportFd, `${safe}\n`);
     } catch (error) {
       // Said once, on stderr; the verdicts still print, and the run exits 3.
       reportFailed = true;
@@ -623,7 +635,13 @@ if (RECORD) {
     }
   } catch (error) {
     recordingFailed = true;
-    emit(`recording failed, the previous recordings are unchanged: ${errorKind(error)}`);
+    if (error instanceof PreviousSetMovedError) {
+      emit(
+        `recording failed, and the previous recordings could not be put back; they are in ${relative(root, error.retired)}: ${errorKind(error.cause)}`,
+      );
+    } else {
+      emit(`recording failed, the previous recordings are unchanged: ${errorKind(error)}`);
+    }
   }
 }
 

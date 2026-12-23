@@ -1,8 +1,17 @@
-import { mkdirSync, mkdtempSync, symlinkSync } from "node:fs";
+import {
+  closeSync,
+  linkSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+  writeSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { parseVerifyArgs, VerifyArgsError } from "../scripts/verify-args.js";
+import { openReport, parseVerifyArgs, VerifyArgsError } from "../scripts/verify-args.js";
 
 function recordingsDir(): string {
   const root = mkdtempSync(join(tmpdir(), "datadog-axi-verify-args-"));
@@ -94,5 +103,49 @@ describe("verify-org arguments", () => {
     const dir = recordingsDir();
     const path = join(dir, "..", "recordings-report.txt");
     expect(parseVerifyArgs(["--record", "--report", path], dir)).toEqual({ record: true, report: path });
+  });
+});
+
+// Intent (review of the report check): the file the report actually writes is never a recording, whatever path reaches it.
+describe("verify-org report file", () => {
+  it("refuses a report file hard-linked to a recording", () => {
+    const dir = recordingsDir();
+    writeFileSync(join(dir, "manifest.json"), "{}\n");
+    const report = join(dir, "..", "..", "report.txt");
+    linkSync(join(dir, "manifest.json"), report);
+    expect(parseVerifyArgs(["--report", report], dir).report).toBe(report);
+    expect(() => openReport(report, dir)).toThrow(/same file as the recording manifest.json/);
+    expect(readFileSync(join(dir, "manifest.json"), "utf-8")).toBe("{}\n");
+  });
+
+  it("refuses an old recording that links to a file outside the folder", () => {
+    const dir = recordingsDir();
+    const outside = join(dir, "..", "..", "outside.json");
+    writeFileSync(outside, "{}\n");
+    symlinkSync(outside, join(dir, "logs-search.json"));
+    const report = join(dir, "logs-search.json");
+    expect(parseVerifyArgs(["--record", "--report", report], dir).report).toBe(report);
+    expect(() => openReport(report, dir)).toThrow(/same file as the recording logs-search.json/);
+  });
+
+  it("refuses a report inside a recordings folder that does not exist yet, in any letter case", () => {
+    const root = mkdtempSync(join(tmpdir(), "datadog-axi-verify-args-"));
+    mkdirSync(join(root, "test"));
+    const dir = join(root, "test", "recordings");
+    for (const folder of ["recordings", "RECORDINGS"]) {
+      expect(() => openReport(join(root, "test", folder, "report.txt"), dir)).toThrow(/cannot be opened/);
+    }
+  });
+
+  it("opens a report outside the folder for appending", () => {
+    const dir = recordingsDir();
+    writeFileSync(join(dir, "manifest.json"), "{}\n");
+    const report = join(dir, "..", "..", "report.txt");
+    writeFileSync(report, "earlier\n");
+    const fd = openReport(report, dir);
+    writeSync(fd, "verdict\n");
+    closeSync(fd);
+    expect(readFileSync(report, "utf-8")).toBe("earlier\nverdict\n");
+    expect(readFileSync(join(dir, "manifest.json"), "utf-8")).toBe("{}\n");
   });
 });

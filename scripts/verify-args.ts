@@ -1,5 +1,5 @@
-import { lstatSync, readlinkSync, realpathSync } from "node:fs";
-import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { closeSync, fstatSync, lstatSync, openSync, readdirSync, readlinkSync, realpathSync, statSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 
 export interface VerifyArgs {
@@ -29,7 +29,7 @@ export function parseVerifyArgs(argv: readonly string[], recordingsDir: string):
       strict: true,
     }));
   } catch (error) {
-    throw new VerifyArgsError(error instanceof Error ? error.message : String(error));
+    throw new VerifyArgsError(messageOf(error));
   }
   if (values.report === "") {
     throw new VerifyArgsError("--report needs a file path; leave it out for no report");
@@ -38,12 +38,63 @@ export function parseVerifyArgs(argv: readonly string[], recordingsDir: string):
   try {
     inside = values.report !== undefined && isInside(values.report, recordingsDir);
   } catch (error) {
-    throw new VerifyArgsError(`--report cannot be checked: ${error instanceof Error ? error.message : String(error)}`);
+    throw new VerifyArgsError(`--report cannot be checked: ${messageOf(error)}`);
   }
   if (inside) {
     throw new VerifyArgsError("--report must not point into the recordings folder; choose a file outside it");
   }
   return { record: values.record === true, report: values.report };
+}
+
+/**
+ * Opens the report file for appending and returns its descriptor, which the
+ * run writes through from then on. The path check above cannot see a hard
+ * link, and a recording run replaces a linked recording with a real file at
+ * the same name; so the file actually opened is compared, by device and
+ * inode, with every file in the recordings folder, and the descriptor keeps
+ * writes on that file after the swap. A report in a folder that does not
+ * exist yet cannot be opened, so it cannot land in a recordings folder a
+ * recording run is about to create.
+ */
+export function openReport(path: string, recordingsDir: string): number {
+  let fd: number;
+  try {
+    fd = openSync(path, "a");
+  } catch (error) {
+    throw new VerifyArgsError(`--report cannot be opened: ${messageOf(error)}`);
+  }
+  try {
+    const opened = fstatSync(fd);
+    for (const name of entries(recordingsDir)) {
+      const entry = statSync(join(recordingsDir, name), { throwIfNoEntry: false });
+      if (entry !== undefined && entry.dev === opened.dev && entry.ino === opened.ino) {
+        throw new VerifyArgsError(
+          `--report is the same file as the recording ${name}; choose a file outside the folder`,
+        );
+      }
+    }
+    return fd;
+  } catch (error) {
+    closeSync(fd);
+    throw error instanceof VerifyArgsError
+      ? error
+      : new VerifyArgsError(`--report cannot be checked: ${messageOf(error)}`);
+  }
+}
+
+function entries(dir: string): string[] {
+  try {
+    return readdirSync(dir);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return [];
+    }
+    throw error;
+  }
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 /**
