@@ -15,7 +15,12 @@ import { isSensitiveKey, REDACTED } from "../src/redact.js";
  * - emails: `user-N@example.invalid`; URLs: `https://example.invalid/N`;
  * - ids and other strings: a stable placeholder `<key>-N`, the same input
  *   always maps to the same placeholder so cross-references still line up
- *   (a `parent_id` shares `span_id`'s placeholders so trace trees still link);
+ *   (a `parent_id` shares `span_id`'s placeholders so trace trees still link,
+ *   and a v1 log request's `startAt` shares `id`'s so the log it names is
+ *   still the one returned);
+ * - trace ids: a short decimal id, valid where datadog-axi takes a trace id,
+ *   and a `trace_id:<id>` query names the same placeholder as the spans it
+ *   returned;
  * - numbers and booleans: kept, except identifier numbers (key `id`, or ending
  *   in `_id`), which map to stable small integers;
  * - timestamps (ISO strings) are kept; they carry no identity.
@@ -389,7 +394,10 @@ const DATADOG_TAG_KEYS: ReadonlySet<string> = new Set([
 ]);
 
 /** Keys whose values name the same thing as another key's, so they share placeholders. */
-const SAME_PLACEHOLDERS: Record<string, string> = { parent_id: "span_id" };
+const SAME_PLACEHOLDERS: Record<string, string> = { parent_id: "span_id", startAt: "id" };
+
+/** The whole query of a trace lookup, as verify-org and `traces view` send it. */
+const TRACE_QUERY = /^trace_id:(\S+)$/;
 
 /** Own-property lookup: a key such as `constructor` must not resolve through the prototype chain. */
 function listed(table: Record<string, ReadonlySet<string>>, key: string, value: string): boolean {
@@ -405,6 +413,7 @@ export class Pseudonyms {
   private readonly numbers = new Map<number, number>();
   private readonly emails = new Map<string, string>();
   private readonly keys = new Map<string, string>();
+  private readonly traceIds = new Map<string, string>();
 
   /** A key Datadog defines stays; any other maps to a stable `key-N`. */
   key(name: string, known: ReadonlySet<string> = DATADOG_KEYS): string {
@@ -433,6 +442,19 @@ export class Pseudonyms {
     if (out === undefined) {
       out = 1000 + this.numbers.size + 1;
       this.numbers.set(value, out);
+    }
+    return out;
+  }
+
+  /**
+   * Decimal digits, which `traces view` accepts. Kept well under 32 digits:
+   * assertClean refuses a run of 32 or more hex-range characters outside an id field.
+   */
+  traceId(value: string): string {
+    let out = this.traceIds.get(value);
+    if (out === undefined) {
+      out = String(1_000_000_000 + this.traceIds.size + 1);
+      this.traceIds.set(value, out);
     }
     return out;
   }
@@ -508,6 +530,13 @@ export function sanitize(input: unknown, pseudo: Pseudonyms = new Pseudonyms(), 
     }
     if (listed(ENUM_VALUES, key, node)) {
       return node;
+    }
+    if (key === "trace_id") {
+      return pseudo.traceId(node);
+    }
+    const lookup = key === "query" ? TRACE_QUERY.exec(node) : null;
+    if (lookup !== null) {
+      return `trace_id:${pseudo.traceId(lookup[1] as string)}`;
     }
     return pseudo.string(
       Object.hasOwn(SAME_PLACEHOLDERS, key) ? (SAME_PLACEHOLDERS[key] as string) : pseudo.key(key),
