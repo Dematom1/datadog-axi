@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.15](https://github.com/Dematom1/datadog-axi/compare/datadog-axi-v0.1.14...datadog-axi-v0.1.15) (2026-12-25)
+
+
+### Bug Fixes
+
+* restore Dependabot auto-merge workflow startup ([7713001](https://github.com/Dematom1/datadog-axi/commit/771300109a9381af988dbd739d4cc6a6e2b39c58))
+* **verify:** make recordings safe to replay ([92576f2](https://github.com/Dematom1/datadog-axi/commit/92576f298ebcbd6c5c6270803995e1f627d7ae37))
+
 ## [0.1.14](https://github.com/Dematom1/datadog-axi/compare/datadog-axi-v0.1.13...datadog-axi-v0.1.14) (2026-11-15)
 
 
