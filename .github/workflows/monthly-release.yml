@@ -52,7 +52,7 @@ jobs:
   release:
     needs: gate
     if: ${{ needs.gate.outputs.run == 'true' }}
-    uses: Dematom1/argocd-axi/.github/workflows/merge-release.yml@363667756e14f3237fc803387a7c0029c6b5ff39
+    uses: Dematom1/argocd-axi/.github/workflows/merge-release.yml@b51c5133b1f8597c7271121c3539894252932e3e
     with:
       dry-run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry-run }}
     secrets:
