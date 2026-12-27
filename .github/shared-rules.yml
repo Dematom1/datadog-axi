@@ -1,0 +1,12 @@
+# Settings for .github/workflows/shared-rules.yml. The rules and keys are described in
+# shared-rules/README.md of Dematom1/oss-workflows.
+
+# The ci workflow runs `npm test`, which runs every test file under test/ through vitest.
+test_commands:
+  - run: npm test
+    files: ["test/**/*.test.ts"]
+
+# Run by a person or by a package script, so nothing names them. The bin entries are
+# the package's bin commands; build-skill and verify-org back the build:skill and
+# verify:org scripts.
+entry_files: ["bin/*.ts", "scripts/build-skill.ts", "scripts/verify-org.ts"]

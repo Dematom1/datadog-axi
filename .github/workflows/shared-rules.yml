@@ -1,0 +1,12 @@
+name: Shared rules
+
+on:
+  pull_request:
+  merge_group:
+
+permissions:
+  contents: read
+
+jobs:
+  shared-rules:
+    uses: Dematom1/oss-workflows/.github/workflows/shared-rules.yml@f5ac4c1068471341fa7a9968d1d0065888b57eef # main
