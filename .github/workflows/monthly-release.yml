@@ -34,8 +34,12 @@ jobs:
           set -eu
           day="$(date -u +%d)"
           # Actions compares strings without regard to case, so the jobs'
-          # github.ref conditions alone would admit a branch named Main.
-          if [ "$GITHUB_REF" != refs/heads/main ]; then
+          # github.ref conditions alone would admit a branch named Main. A manual
+          # run elsewhere fails, so an urgent release is not mistaken for done.
+          if [ "$EVENT" = workflow_dispatch ] && [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Start manual release runs from main; this run is on $GITHUB_REF." >&2
+            exit 1
+          elif [ "$GITHUB_REF" != refs/heads/main ]; then
             echo "run=false" >> "$GITHUB_OUTPUT"
             echo "Releases merge only from main, not $GITHUB_REF."
           elif [ "$EVENT" = schedule ] && [ "$((10#$day))" -gt 7 ]; then
@@ -76,19 +80,14 @@ jobs:
       group: merge-release-${{ github.repository }}
       cancel-in-progress: false
     steps:
-      # The token is scoped by name because a schedule event need not carry
-      # github.event.repository, and an empty list would mean every repository.
-      - id: repository
-        run: echo "name=${GITHUB_REPOSITORY#*/}" >> "$GITHUB_OUTPUT"
-
+      # Name no owner or repositories: the action then scopes the token to this
+      # repository, while an owner alone would cover the whole installation.
       - name: Mint release App token
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         id: app
         with:
           app-id: ${{ secrets.RELEASE_APP_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ steps.repository.outputs.name }}
           permission-contents: write
           permission-pull-requests: write
 
