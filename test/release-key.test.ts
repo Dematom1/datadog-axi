@@ -99,7 +99,12 @@ describe("release App key", () => {
     const { on, jobs } = workflow("release-please.yml");
     expect(on.workflow_dispatch!.inputs!.publish_current).toMatchObject({ type: "boolean", default: false });
     expect([jobs.build!.needs, jobs.publish!.needs]).toEqual(["release-please", "build"]);
-    for (const job of [jobs.build!, jobs.publish!]) expect(job.environment).not.toBe("trusted-main-automation");
+    // Without a status function Actions adds success(), which the skipped release-please
+    // job upstream fails, so neither job would run on a recovery.
+    for (const job of [jobs.build!, jobs.publish!]) {
+      expect(job.environment).not.toBe("trusted-main-automation");
+      expect(job.if).toMatch(/(always|cancelled)\(\)/);
+    }
     const route = (event: string, ref: string, publishCurrent: boolean | null, created: string) => {
       const values = {
         "github.event_name": event,
