@@ -30,31 +30,74 @@ jobs:
       - id: gate
         env:
           EVENT: ${{ github.event_name }}
-          REF: ${{ github.ref }}
         run: |
           set -eu
-          # A manual run from another branch would hand that branch the release
-          # App credentials, so refuse it loudly rather than skipping quietly.
-          if [ "$EVENT" = workflow_dispatch ] && [ "$REF" != refs/heads/main ]; then
-            echo "::error::Start manual release runs from main; this run is on $REF." >&2
-            exit 1
-          fi
           day="$(date -u +%d)"
-          if [ "$EVENT" = schedule ] && [ "$((10#$day))" -gt 7 ]; then
+          # Actions compares strings without regard to case, so the jobs'
+          # github.ref conditions alone would admit a branch named Main. A manual
+          # run elsewhere fails, so an urgent release is not mistaken for done.
+          if [ "$EVENT" = workflow_dispatch ] && [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Start manual release runs from main; this run is on $GITHUB_REF." >&2
+            exit 1
+          elif [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "Releases merge only from main, not $GITHUB_REF."
+          elif [ "$EVENT" = schedule ] && [ "$((10#$day))" -gt 7 ]; then
             echo "run=false" >> "$GITHUB_OUTPUT"
             echo "Day $day is not in the first week of the month; nothing to do."
           else
             echo "run=true" >> "$GITHUB_OUTPUT"
           fi
 
-  # The shared merge lives in argocd-axi; pinned to a commit on its main so a
-  # change there cannot alter this repository's release behavior unreviewed.
+  # The shared merge is an action in argocd-axi, pinned to a commit on its main so
+  # a change there cannot alter this repository's release behavior unreviewed.
+  # A dry run reads with the job's own read-only token: no Environment, no key.
+  preview:
+    needs: gate
+    if: >-
+      needs.gate.outputs.run == 'true' && github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch' && inputs.dry-run
+    runs-on: ubuntu-latest
+    concurrency:
+      group: merge-release-${{ github.repository }}
+      cancel-in-progress: false
+    steps:
+      - uses: Dematom1/argocd-axi/.github/actions/merge-release@0f44195afc659da991ef069c745cb8b5ad9dc4fa
+        with:
+          dry-run: "true"
+          release-author: ${{ vars.RELEASE_APP_BOT_LOGIN }}
+
   release:
     needs: gate
-    if: ${{ needs.gate.outputs.run == 'true' }}
-    uses: Dematom1/argocd-axi/.github/workflows/merge-release.yml@363667756e14f3237fc803387a7c0029c6b5ff39
-    with:
-      dry-run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry-run }}
-    secrets:
-      RELEASE_APP_ID: ${{ secrets.RELEASE_APP_ID }}
-      RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+    if: >-
+      needs.gate.outputs.run == 'true' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && toJSON(inputs.dry-run) == 'false'))
+    runs-on: ubuntu-latest
+    # Holds the release App key and admits main only.
+    environment: trusted-main-automation
+    concurrency:
+      group: merge-release-${{ github.repository }}
+      cancel-in-progress: false
+    steps:
+      # Name no owner or repositories: the action then scopes the token to this
+      # repository, while an owner alone would cover the whole installation.
+      - name: Mint release App token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        id: app
+        with:
+          app-id: ${{ secrets.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Merge the green release PR
+        uses: Dematom1/argocd-axi/.github/actions/merge-release@0f44195afc659da991ef069c745cb8b5ad9dc4fa
+        with:
+          dry-run: "false"
+          release-author: ${{ steps.app.outputs.app-slug }}[bot]
+          release-token: ${{ steps.app.outputs.token }}
+
+      - name: Report token failure
+        if: ${{ failure() && steps.app.outcome == 'failure' }}
+        run: echo 'No merge - release App token creation failed; see the token step for the exact GitHub refusal.' >> "$GITHUB_STEP_SUMMARY"
