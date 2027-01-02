@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.15](https://github.com/Dematom1/datadog-axi/compare/datadog-axi-v0.1.14...datadog-axi-v0.1.15) (2027-01-02)
+
+
+### Bug Fixes
+
+* **deps:** bump the npm-minor-patch group across 1 directory with 3 updates ([#57](https://github.com/Dematom1/datadog-axi/issues/57)) ([d082ce1](https://github.com/Dematom1/datadog-axi/commit/d082ce18bd51d65e4cb5ab534a02b92f7018d921))
+* report a missing log, span or CI index instead of blaming the query ([8734c6a](https://github.com/Dematom1/datadog-axi/commit/8734c6a08423348dbdbd8e1b8df1e0a4bc2d8bf3))
+* restore Dependabot auto-merge workflow startup ([7713001](https://github.com/Dematom1/datadog-axi/commit/771300109a9381af988dbd739d4cc6a6e2b39c58))
+* **verify:** make recordings safe to replay ([92576f2](https://github.com/Dematom1/datadog-axi/commit/92576f298ebcbd6c5c6270803995e1f627d7ae37))
+
 ## [0.1.14](https://github.com/Dematom1/datadog-axi/compare/datadog-axi-v0.1.13...datadog-axi-v0.1.14) (2026-11-15)
 
 
