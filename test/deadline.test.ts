@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { runPup, PupFailure } from "../src/pup.js";
 
 const realProcess = process;
+const realSetTimeout = setTimeout;
+const DEADLINE_MS = 300;
 const dirs: string[] = [];
 afterEach(async () => Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true }))));
 
@@ -30,14 +32,38 @@ async function expectGone(pid: number): Promise<void> {
 }
 
 async function readPid(path: string): Promise<number> {
-  for (let attempt = 0; attempt < 100; attempt++) {
-    try {
-      return Number(await readFile(path, "utf8"));
-    } catch {
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    }
+  for (let attempt = 0; attempt < 1000; attempt++) {
+    // The file exists, empty, for a moment before the child writes its pid.
+    const pid = Number(await readFile(path, "utf8").catch(() => ""));
+    if (pid > 0) return pid;
+    await new Promise((resolve) => realSetTimeout(resolve, 10));
   }
   throw new Error(`PID file ${path} was not written`);
+}
+
+/**
+ * Holds runPup's deadline on a fake clock until the child has written its pid.
+ * On the real clock a child that starts slowly is killed before it writes.
+ */
+async function runUntilPid(bin: string, arg: string, pidFile: string) {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const timedOut = expect(runPup(realProcess.execPath, [bin, arg], realProcess.env, DEADLINE_MS)).rejects.toMatchObject(
+    {
+      kind: "timeout",
+    },
+  );
+  try {
+    return { pid: await readPid(pidFile), timedOut };
+  } catch (error) {
+    reachDeadline();
+    await timedOut;
+    throw error;
+  }
+}
+
+function reachDeadline(): void {
+  vi.advanceTimersByTime(DEADLINE_MS);
+  vi.useRealTimers();
 }
 
 describe("runPup deadline", () => {
@@ -50,12 +76,12 @@ describe("runPup deadline", () => {
       setInterval(() => {}, 1000);
     `);
     const sideEffect = join(dir, "side-effect");
+    const { pid, timedOut } = await runUntilPid(bin, sideEffect, sideEffect + ".pid");
     const started = Date.now();
-    await expect(runPup(process.execPath, [bin, sideEffect], process.env, 300)).rejects.toMatchObject({
-      kind: "timeout",
-    });
+    reachDeadline();
+    await timedOut;
     expect(Date.now() - started).toBeLessThan(1000);
-    await expectGone(Number(await readFile(sideEffect + ".pid", "utf8")));
+    await expectGone(pid);
     await new Promise((resolve) => setTimeout(resolve, 1900));
     await expect(readFile(sideEffect, "utf8")).rejects.toMatchObject({ code: "ENOENT" });
   });
@@ -69,11 +95,11 @@ describe("runPup deadline", () => {
       setInterval(() => {}, 1000);
     `);
     const pidFile = join(dir, "escaped.pid");
-    const running = runPup(realProcess.execPath, [bin, pidFile], realProcess.env, 300);
-    const pid = await readPid(pidFile);
+    const { pid, timedOut } = await runUntilPid(bin, pidFile, pidFile);
     const started = Date.now();
     try {
-      await expect(running).rejects.toMatchObject({ kind: "timeout" });
+      reachDeadline();
+      await timedOut;
       expect(Date.now() - started).toBeLessThan(1000);
       expect(() => realProcess.kill(pid, 0)).not.toThrow();
     } finally {
@@ -97,16 +123,15 @@ describe("runPup deadline", () => {
     const kill = vi.spyOn(realProcess, "kill");
     vi.stubGlobal("process", Object.create(originalProcess, { platform: { value: "win32" } }));
     try {
-      await expect(runPup(realProcess.execPath, [bin, pidFile], realProcess.env, 100)).rejects.toMatchObject({
-        kind: "timeout",
-      });
+      const { pid, timedOut } = await runUntilPid(bin, pidFile, pidFile);
+      reachDeadline();
+      await timedOut;
+      expect(kill).not.toHaveBeenCalledWith(-pid, "SIGKILL");
+      await expectGone(pid);
     } finally {
       vi.unstubAllGlobals();
+      kill.mockRestore();
     }
-    const pid = Number(await readFile(pidFile, "utf8"));
-    expect(kill).not.toHaveBeenCalledWith(-pid, "SIGKILL");
-    kill.mockRestore();
-    await expectGone(pid);
   });
 
   it.each([
@@ -127,7 +152,7 @@ describe("runPup deadline", () => {
     const before = [realProcess.listenerCount("SIGINT"), realProcess.listenerCount("SIGTERM")];
     const exit = vi.spyOn(realProcess, "exit").mockImplementation((() => undefined) as never);
     try {
-      const running = runPup(realProcess.execPath, [bin, marker], realProcess.env, 3000);
+      const running = runPup(realProcess.execPath, [bin, marker], realProcess.env, 15000);
       const interrupted = expect(running).rejects.toMatchObject({ kind: "failed" });
       const childPid = await readPid(marker + ".child-pid");
       const grandchildPid = await readPid(marker + ".grandchild-pid");
