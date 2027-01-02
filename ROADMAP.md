@@ -25,7 +25,8 @@ Adding a write means registering an `access: "write"` operation with its `execut
 
 ## Verification
 
-- **Real verification pass.** One pass against a sandbox org with read-scoped keys confirms the shapes the fixtures assume (see the README's "Not yet verified" list). It then replaces the hand-written fixtures with sanitized recordings. Each real pass is a separate task that the maintainer approves first.
+- **Finish the real verification pass.** The first pass ran against an org that held only monitors and usage metrics. The README's "Not yet verified" list names what is left and what an org needs to show it. As each shape is confirmed, its sanitized recording takes over from the hand-written fixture.
+- **Quarterly re-check.** Run `npm run verify:org -- --record --report <file>` every quarter, as the README describes. It only reads. The maintainer approves the keys it uses.
 
 ## Distribution
 

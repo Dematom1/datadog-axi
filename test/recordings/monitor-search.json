@@ -1,0 +1,341 @@
+{
+  "operation": "monitors.search",
+  "request": {
+    "query": {
+      "query": "query-1",
+      "per_page": 20
+    }
+  },
+  "rateLimitHeaders": {
+    "x-ratelimit-limit": "x-ratelimit-limit-2",
+    "x-ratelimit-name": "x-ratelimit-name-3",
+    "x-ratelimit-period": "x-ratelimit-period-4",
+    "x-ratelimit-remaining": "x-ratelimit-remaining-5",
+    "x-ratelimit-reset": "x-ratelimit-reset-6"
+  },
+  "response": {
+    "metadata": {
+      "total_count": 7,
+      "page": 0,
+      "per_page": 20,
+      "page_count": 1
+    },
+    "counts": {
+      "status": [
+        {
+          "name": "No Data",
+          "count": 7
+        }
+      ],
+      "type": [
+        {
+          "name": "name-7",
+          "count": 6
+        },
+        {
+          "name": "name-8",
+          "count": 1
+        }
+      ],
+      "tag": [
+        {
+          "name": "name-9",
+          "count": 7
+        },
+        {
+          "name": "name-10",
+          "count": 7
+        }
+      ],
+      "muted": [
+        {
+          "name": false,
+          "count": 7
+        }
+      ]
+    },
+    "monitors": [
+      {
+        "id": 1001,
+        "org_id": 1002,
+        "name": "name-11",
+        "type": "query alert",
+        "classification": "metric",
+        "status": "No Data",
+        "overall_state_modified": 0,
+        "metrics": [
+          "metrics-12"
+        ],
+        "scopes": [
+          "scopes-13"
+        ],
+        "notifications": [],
+        "creator": {
+          "id": 1003,
+          "name": "name-14",
+          "handle": "handle-15"
+        },
+        "muted_until_ts": null,
+        "last_triggered_ts": null,
+        "query": "query-16",
+        "restricted_roles": [],
+        "priority": null,
+        "created": 1793390652,
+        "modified": 1793390652,
+        "scheduling_type": "scheduling_type-17",
+        "evaluation_window_type": "evaluation_window_type-18",
+        "draft_status": "published",
+        "notification_rules": null,
+        "message": "message-19",
+        "quality_issues": [
+          "quality_issues-20"
+        ],
+        "tags": [
+          "key-1:key-1-21",
+          "key-2:key-2-22"
+        ]
+      },
+      {
+        "id": 1004,
+        "org_id": 1002,
+        "name": "name-23",
+        "type": "query alert",
+        "classification": "metric",
+        "status": "No Data",
+        "overall_state_modified": 0,
+        "metrics": [
+          "metrics-24"
+        ],
+        "scopes": [
+          "scopes-13"
+        ],
+        "notifications": [],
+        "creator": {
+          "id": 1003,
+          "name": "name-14",
+          "handle": "handle-15"
+        },
+        "muted_until_ts": null,
+        "last_triggered_ts": null,
+        "query": "query-25",
+        "restricted_roles": [],
+        "priority": null,
+        "created": 1793390652,
+        "modified": 1793390652,
+        "scheduling_type": "scheduling_type-17",
+        "evaluation_window_type": "evaluation_window_type-18",
+        "draft_status": "published",
+        "notification_rules": null,
+        "message": "message-26",
+        "quality_issues": [
+          "quality_issues-20"
+        ],
+        "tags": [
+          "key-1:key-1-21",
+          "key-2:key-2-22"
+        ]
+      },
+      {
+        "id": 1005,
+        "org_id": 1002,
+        "name": "name-27",
+        "type": "query alert",
+        "classification": "forecast",
+        "status": "No Data",
+        "overall_state_modified": 0,
+        "metrics": [
+          "metrics-28",
+          "metrics-29"
+        ],
+        "scopes": [
+          "scopes-13"
+        ],
+        "notifications": [],
+        "creator": {
+          "id": 1003,
+          "name": "name-14",
+          "handle": "handle-15"
+        },
+        "muted_until_ts": null,
+        "last_triggered_ts": null,
+        "query": "query-30",
+        "restricted_roles": [],
+        "priority": null,
+        "created": 1793390652,
+        "modified": 1793390652,
+        "scheduling_type": "scheduling_type-17",
+        "evaluation_window_type": "evaluation_window_type-18",
+        "draft_status": "published",
+        "notification_rules": null,
+        "message": "message-31",
+        "quality_issues": [
+          "quality_issues-20"
+        ],
+        "tags": [
+          "key-1:key-1-21",
+          "key-2:key-2-22"
+        ]
+      },
+      {
+        "id": 1006,
+        "org_id": 1002,
+        "name": "name-32",
+        "type": "query alert",
+        "classification": "metric",
+        "status": "No Data",
+        "overall_state_modified": 0,
+        "metrics": [
+          "metrics-33"
+        ],
+        "scopes": [
+          "scopes-13"
+        ],
+        "notifications": [],
+        "creator": {
+          "id": 1003,
+          "name": "name-14",
+          "handle": "handle-15"
+        },
+        "muted_until_ts": null,
+        "last_triggered_ts": null,
+        "query": "query-34",
+        "restricted_roles": [],
+        "priority": null,
+        "created": 1793390652,
+        "modified": 1793390652,
+        "scheduling_type": "scheduling_type-17",
+        "evaluation_window_type": "evaluation_window_type-18",
+        "draft_status": "published",
+        "notification_rules": null,
+        "message": "message-35",
+        "quality_issues": [
+          "quality_issues-20"
+        ],
+        "tags": [
+          "key-1:key-1-21",
+          "key-2:key-2-22"
+        ]
+      },
+      {
+        "id": 1007,
+        "org_id": 1002,
+        "name": "name-36",
+        "type": "query alert",
+        "classification": "metric",
+        "status": "No Data",
+        "overall_state_modified": 0,
+        "metrics": [
+          "metrics-37"
+        ],
+        "scopes": [
+          "scopes-13"
+        ],
+        "notifications": [],
+        "creator": {
+          "id": 1003,
+          "name": "name-14",
+          "handle": "handle-15"
+        },
+        "muted_until_ts": null,
+        "last_triggered_ts": null,
+        "query": "query-38",
+        "restricted_roles": [],
+        "priority": null,
+        "created": 1793390652,
+        "modified": 1793390652,
+        "scheduling_type": "scheduling_type-17",
+        "evaluation_window_type": "evaluation_window_type-18",
+        "draft_status": "published",
+        "notification_rules": null,
+        "message": "message-39",
+        "quality_issues": [
+          "quality_issues-20"
+        ],
+        "tags": [
+          "key-1:key-1-21",
+          "key-2:key-2-22"
+        ]
+      },
+      {
+        "id": 1008,
+        "org_id": 1002,
+        "name": "name-40",
+        "type": "query alert",
+        "classification": "metric",
+        "status": "No Data",
+        "overall_state_modified": 0,
+        "metrics": [
+          "metrics-41"
+        ],
+        "scopes": [
+          "scopes-13"
+        ],
+        "notifications": [],
+        "creator": {
+          "id": 1003,
+          "name": "name-14",
+          "handle": "handle-15"
+        },
+        "muted_until_ts": null,
+        "last_triggered_ts": null,
+        "query": "query-42",
+        "restricted_roles": [],
+        "priority": null,
+        "created": 1793390653,
+        "modified": 1793390653,
+        "scheduling_type": "scheduling_type-17",
+        "evaluation_window_type": "evaluation_window_type-18",
+        "draft_status": "published",
+        "notification_rules": null,
+        "message": "message-43",
+        "quality_issues": [
+          "quality_issues-20"
+        ],
+        "tags": [
+          "key-1:key-1-21",
+          "key-2:key-2-22"
+        ]
+      },
+      {
+        "id": 1009,
+        "org_id": 1002,
+        "name": "name-44",
+        "type": "query alert",
+        "classification": "metric",
+        "status": "No Data",
+        "overall_state_modified": 0,
+        "metrics": [
+          "metrics-45"
+        ],
+        "scopes": [
+          "scopes-13"
+        ],
+        "notifications": [],
+        "creator": {
+          "id": 1003,
+          "name": "name-14",
+          "handle": "handle-15"
+        },
+        "muted_until_ts": null,
+        "last_triggered_ts": null,
+        "query": "query-46",
+        "restricted_roles": [],
+        "priority": null,
+        "created": 1793390653,
+        "modified": 1793390653,
+        "scheduling_type": "scheduling_type-17",
+        "evaluation_window_type": "evaluation_window_type-18",
+        "draft_status": "published",
+        "notification_rules": null,
+        "message": "message-47",
+        "quality_issues": [
+          "quality_issues-20"
+        ],
+        "tags": [
+          "key-1:key-1-21",
+          "key-2:key-2-22"
+        ]
+      }
+    ]
+  }
+}

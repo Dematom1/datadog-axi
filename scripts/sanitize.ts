@@ -1,5 +1,6 @@
 import { DOMAIN_SCOPES } from "../src/guide.js";
 import { isSensitiveKey, REDACTED } from "../src/redact.js";
+import { READ_OPERATIONS } from "../src/registry.js";
 
 /**
  * Turns a real Datadog response into a recording that is safe to commit.
@@ -90,7 +91,14 @@ const ENUM_VALUES: Record<string, ReadonlySet<string>> = {
     "count",
     "measure",
     "group",
+    "cipipeline",
+    "citest",
+    "incidents_search_results",
+    "timeseries_response",
   ]),
+  ci_level: new Set(["pipeline", "stage", "job", "step", "custom"]),
+  test_level: new Set(["session", "module", "suite", "test"]),
+  layout_type: new Set(["ordered", "free"]),
   sort: new Set(["asc", "desc", "timestamp", "-timestamp", "status,asc", "status,desc"]),
   order: new Set(["asc", "desc"]),
   aggregation: new Set([
@@ -115,6 +123,9 @@ const ENUM_VALUES: Record<string, ReadonlySet<string>> = {
   span_kind: new Set(["server", "client", "internal", "producer", "consumer"]),
   metric_type: new Set(["gauge", "count", "rate", "distribution"]),
   scopes: new Set(DOMAIN_SCOPES.flatMap((d) => d.scopes)),
+  operation: new Set(READ_OPERATIONS.map((op) => op.id)),
+  classification: new Set(["metric", "forecast", "log", "host", "integration", "composite", "anomaly", "outlier"]),
+  draft_status: new Set(["draft", "published"]),
 };
 
 const TAG_VALUES: Record<string, ReadonlySet<string>> = {
@@ -220,6 +231,22 @@ const DATADOG_KEYS: ReadonlySet<string> = new Set([
   "total_filtered_count",
   "options",
   "thresholds",
+  "muted_until_ts",
+  "scheduling_type",
+  "evaluation_window_type",
+  "notification_rules",
+  "notify_audit",
+  "notify_no_data",
+  "no_data_timeframe",
+  "require_full_window",
+  "include_tags",
+  "new_host_delay",
+  "new_group_delay",
+  "evaluation_delay",
+  "renotify_interval",
+  "escalation_message",
+  "silenced",
+  "matching_downtimes",
   "critical",
   "warning",
   "ok",
@@ -301,6 +328,19 @@ const DATADOG_KEYS: ReadonlySet<string> = new Set([
   "last_modified_by_user",
   "responders",
   "user_defined_fields",
+  "aggregates",
+  "time_from_detect_to_resolve",
+  "responder",
+  "incident_type",
+  "incident_types",
+  "created_by",
+  "last_modified_by",
+  "declared_by",
+  "impact",
+  "is_test",
+  "postmortem",
+  "has_follow_ups",
+  "users",
   // SLOs
   "description",
   "target",
@@ -372,6 +412,73 @@ const DATADOG_KEYS: ReadonlySet<string> = new Set([
   "plural",
   "scale_factor",
   "short_name",
+  // dashboards
+  "author_handle",
+  "author_name",
+  "is_read_only",
+  "widgets",
+  "definition",
+  "requests",
+  "q",
+  "display_type",
+  "response_format",
+  "show_legend",
+  "legend_layout",
+  "legend_columns",
+  "title_size",
+  "title_align",
+  "style",
+  "palette",
+  "line_type",
+  "line_width",
+  "layout",
+  "x",
+  "y",
+  "width",
+  "height",
+  "template_variables",
+  "default",
+  "defaults",
+  "available_values",
+  "prefix",
+  "notify_list",
+  "reflow_type",
+  "restricted_roles",
+  "text",
+  "autoscale",
+  "custom_links",
+  "background_color",
+  "font_size",
+  "text_align",
+  "show_tick",
+  "tick_edge",
+  "tick_pos",
+  "yaxis",
+  "conditional_formats",
+  "comparator",
+  // CI Visibility events
+  "ci",
+  "pipeline",
+  "provider",
+  "git",
+  "branch",
+  "commit",
+  "sha",
+  "repository_url",
+  "test",
+  "suite",
+  "is_flaky",
+  "start",
+  "ci.status",
+  "ci.pipeline.name",
+  "ci.pipeline.url",
+  "ci.provider.name",
+  "git.branch",
+  "test.name",
+  "test.status",
+  "test.suite",
+  "test.service",
+  "test.is_flaky",
 ]);
 
 /**
@@ -505,6 +612,9 @@ export function sanitize(input: unknown, pseudo: Pseudonyms = new Pseudonyms(), 
         const safe = pseudo.key(k);
         if (isSensitiveKey(k) && v !== null && v !== "" && typeof v !== "boolean") {
           out[safe] = REDACTED;
+        } else if (k === "name" && typeof v === "string" && listed(ENUM_VALUES, key, v)) {
+          // A count per status is {name: "No Data", count}: the name is a value of the key the list sits under.
+          out[safe] = v;
         } else if (k === "tags" || k === "tag_names") {
           out[safe] = walk(v, "tags");
         } else {

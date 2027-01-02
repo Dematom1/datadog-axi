@@ -857,6 +857,22 @@ describe("doctor", () => {
     expect(stdout).toContain("monitors,monitor_search,998,1000");
   });
 
+  // Found on the first real run: "re-run to see if they persist" was wrong advice for an org without logs.
+  it("says an org has no index for a domain instead of calling the probe an error", async () => {
+    const noIndex = { status: 400, body: { errors: ["invalid_argument(No valid indexes specified)"] } };
+    const fetch = fakeFetch({
+      "GET /api/v1/validate": { body: { valid: true } },
+      "POST /api/v2/logs/events/search": noIndex,
+      "GET /api/v2/ci/pipelines/events": noIndex,
+      "GET /api/v2/ci/tests/events": noIndex,
+    });
+    const { stdout } = await run(["doctor"], makeRuntime({ env: EU, fetch }));
+    expect(stdout).toContain("logs,no index,NO_INDEX");
+    expect(stdout).toContain("ci,no index,NO_INDEX");
+    expect(stdout).toContain("No index: logs, ci;");
+    expect(stdout).not.toMatch(/Errored probes: .*(logs|ci) /);
+  });
+
   it("names the scopes that would allow each denied domain", async () => {
     const fetch = fakeFetch({
       "GET /api/v1/validate": { body: { valid: true } },

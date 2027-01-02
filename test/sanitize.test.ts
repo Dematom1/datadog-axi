@@ -89,6 +89,21 @@ describe("recording sanitizer", () => {
     expect(out.tags[0]).not.toContain("acme");
   });
 
+  // Found on the first real run: counts per status lost their status names, which statusCounts() reads.
+  it("keeps a count's name only when it is a listed value of the key it counts", () => {
+    const out = sanitize({
+      counts: {
+        status: [
+          { name: "No Data", count: 7 },
+          { name: "acme-custom", count: 1 },
+        ],
+        tag: [{ name: "error", count: 2 }],
+      },
+    }) as { counts: Record<string, Array<{ name: string }>> };
+    expect(out.counts.status!.map((c) => c.name)).toEqual(["No Data", "name-1"]);
+    expect(out.counts.tag![0]!.name).toBe("name-2");
+  });
+
   it("treats keys named like object prototype members as ordinary keys", () => {
     const text = JSON.stringify(sanitize({ constructor: "checkout", tags: ["constructor:checkout", "toString:x"] }));
     expect(text).not.toContain("checkout");

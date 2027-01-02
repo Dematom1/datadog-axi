@@ -2,6 +2,8 @@ dist/
 node_modules/
 package-lock.json
 skills/
+# each file is listed by digest in manifest.json, so its bytes must not change
+test/recordings/
 .claude/
 CHANGELOG.md
 .release-please-manifest.json

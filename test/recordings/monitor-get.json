@@ -1,0 +1,49 @@
+{
+  "operation": "monitors.get",
+  "request": {},
+  "rateLimitHeaders": {
+    "x-ratelimit-limit": "x-ratelimit-limit-50",
+    "x-ratelimit-name": "x-ratelimit-name-51",
+    "x-ratelimit-period": "x-ratelimit-period-4",
+    "x-ratelimit-remaining": "x-ratelimit-remaining-52",
+    "x-ratelimit-reset": "x-ratelimit-reset-49"
+  },
+  "response": {
+    "id": 1001,
+    "org_id": 1002,
+    "type": "query alert",
+    "name": "name-11",
+    "message": "message-19",
+    "tags": [
+      "key-1:key-1-21",
+      "key-2:key-2-22"
+    ],
+    "query": "query-16",
+    "options": {
+      "thresholds": {
+        "critical": 90
+      },
+      "notify_audit": false,
+      "include_tags": false,
+      "notify_no_data": false,
+      "new_host_delay": 300,
+      "silenced": {}
+    },
+    "multi": true,
+    "created_at": 1793390652000,
+    "created": "2026-10-30T20:04:12.496396+00:00",
+    "modified": "2026-10-30T20:04:12.496396+00:00",
+    "deleted": null,
+    "priority": null,
+    "restricted_roles": null,
+    "draft_status": "published",
+    "overall_state_modified": "2026-10-30T20:04:20+00:00",
+    "overall_state": "No Data",
+    "creator": {
+      "name": "name-14",
+      "email": "user-1@example.invalid",
+      "handle": "handle-15",
+      "id": 1003
+    }
+  }
+}

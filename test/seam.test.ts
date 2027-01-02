@@ -309,6 +309,28 @@ describe("seam requests", () => {
     }
   });
 
+  // Found on the first real run: an org without an index answers 400 to every search, in two error shapes.
+  it("reports a missing index as NO_INDEX instead of blaming the query", async () => {
+    const answers: Array<[string, string, unknown]> = [
+      ["logs.search", "POST /api/v2/logs/events/search", { errors: ["invalid_argument(No valid indexes specified)"] }],
+      [
+        "spans.search",
+        "POST /api/v2/spans/events/search",
+        { errors: [{ title: "Generic Error", detail: "Invalid query parameters: No valid indexes specified" }] },
+      ],
+    ];
+    for (const [operation, route, body] of answers) {
+      const error = (await seamWith(fakeFetch({ [route]: { status: 400, body } }))
+        .call(operation, { body: {} })
+        .then(
+          () => expect.unreachable(),
+          (e: unknown) => e,
+        )) as AxiError;
+      expect(error.code, operation).toBe("NO_INDEX");
+      expect(error.suggestions.join(" ")).not.toContain("query syntax");
+    }
+  });
+
   it("reports network failures as SERVER_UNREACHABLE", async () => {
     const failing = Object.assign(
       async () => {

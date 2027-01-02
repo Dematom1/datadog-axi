@@ -1,0 +1,24 @@
+{
+  "operation": "synthetics.list",
+  "request": {
+    "query": {
+      "key-3": 20
+    }
+  },
+  "rateLimitHeaders": {
+    "x-ratelimit-limit": "x-ratelimit-limit-72",
+    "x-ratelimit-name": "x-ratelimit-name-73",
+    "x-ratelimit-period": "x-ratelimit-period-56",
+    "x-ratelimit-remaining": "x-ratelimit-remaining-74",
+    "x-ratelimit-reset": "x-ratelimit-reset-58"
+  },
+  "response": {
+    "tests": [],
+    "total": 0,
+    "meta": {
+      "pagination": {
+        "key-4": null
+      }
+    }
+  }
+}

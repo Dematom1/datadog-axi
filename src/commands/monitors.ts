@@ -76,7 +76,8 @@ export const MONITOR_FIELDS: FieldSet<MonitorSearchItem> = {
     priority: (m) => m.priority ?? null,
     creator: (m) => m.creator?.handle,
     last_triggered: (m) => iso(m.last_triggered_ts),
-    state_modified: (m) => iso(m.overall_state_modified),
+    // Datadog sends 0, not null, for a monitor whose state never changed.
+    state_modified: (m) => iso(m.overall_state_modified || null),
   },
   defaults: ["id", "name", "status", "type"],
 };
