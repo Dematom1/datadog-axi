@@ -184,6 +184,7 @@ Errors are printed on stdout as `error`, `code` and `help`. Exit code 0 means su
 | `VALIDATION_ERROR`                                       | Bad flag, argument, time or query (exit 2)                                                           |
 | `AUTH_REQUIRED`                                          | No credentials, or Datadog rejected them                                                             |
 | `FORBIDDEN`                                              | The key's scopes or user role do not allow the read, naming the missing permission when Datadog does |
+| `NO_INDEX`                                               | The org has no logs, spans or CI index to search; the query is not at fault                          |
 | `NOT_FOUND`                                              | The id does not exist on this site or in this window                                                 |
 | `RATE_LIMITED`                                           | Datadog's limit was reached; includes the reset time                                                 |
 | `SERVER_UNREACHABLE`                                     | Network failure, timeout or 502-504 after retries                                                    |
@@ -244,20 +245,36 @@ npm test              # builds, then runs unit and end-to-end tests
 npm run build:skill   # regenerate skills/datadog-axi/SKILL.md (CI runs check:skill)
 ```
 
-Tests never reach a real Datadog endpoint, keychain or credential. Unit tests inject a fake `fetch`, an in-memory keychain and a scratch environment. End-to-end tests run the compiled binaries against a local fake server via the loopback-only `DATADOG_AXI_API_URL`. Fixtures in `test/fixtures` are hand-written in the shapes the Datadog API reference documents, not recordings.
+Tests never reach a real Datadog endpoint, keychain or credential. Unit tests inject a fake `fetch`, an in-memory keychain and a scratch environment. End-to-end tests run the compiled binaries against a local fake server via the loopback-only `DATADOG_AXI_API_URL`. Fixtures in `test/fixtures` are hand-written in the shapes the Datadog API reference documents; `test/recordings` holds sanitized responses from a real org.
+
+### Verified against a real org
+
+`npm run verify:org` confirmed these against a real org:
+
+- the monitor search syntax for several statuses (`(status:alert OR status:"no data")`) and the `counts` shape
+- the rate-limit header names
+- the shape a metrics query answers with
+
+The responses it read are in `test/recordings`, sanitized, and `test/replay.test.ts` runs the commands against them.
 
 ### Not yet verified against a real org
 
-The response shapes and some behavior come from Datadog's API documentation. The first real verification pass, against a sandbox org with read-scoped keys, is a separate step that the maintainer approves. It should confirm:
+The org checked so far held only monitors, all in one status, and Datadog's own usage metrics, so these still rest on Datadog's API documentation:
 
-- the monitor search syntax for several statuses (`(status:alert OR status:"no data")`) and the `counts` shape
-- that monitor search `sort=status,asc` puts alerting and no-data monitors first across pages (the local severity sort only orders within a page)
-- `logs view` through the v1 list API's `startAt`
-- how span errors are marked across tracers, and trace-by-id via `trace_id:` search
-- incident `state`/`severity` attribute placement, SLO history `error_budget_remaining`, and synthetic result shapes
-- scope names behind `doctor`'s write-capability check, rate-limit header names, and permissions for POST-based reads
+| Still to confirm                                                                                                                           | What an org needs to show it                                             |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
+| monitor search `sort=status,asc` puts alerting and no-data monitors first across pages (the local severity sort only orders within a page) | six or more monitors in at least two statuses                            |
+| `logs view` through the v1 list API's `startAt`                                                                                            | a log index with logs                                                    |
+| how span errors are marked across tracers, and trace-by-id via `trace_id:` search                                                          | indexed spans, some with errors                                          |
+| incident `state`/`severity` attribute placement                                                                                            | an incident                                                              |
+| SLO history `error_budget_remaining`                                                                                                       | an SLO                                                                   |
+| synthetic result shapes                                                                                                                    | a synthetic test with results                                            |
+| scope names behind `doctor`'s write-capability check                                                                                       | a scoped key that may list its own user's keys                           |
+| permissions for POST-based reads (metrics, logs and CI searches)                                                                           | a key known to hold only read scopes, a log index and CI Visibility data |
 
-The read-only check for each item above is `npm run verify:org`. It takes `DD_API_KEY`, `DD_APP_KEY` and `DD_SITE` from the environment, calls only registered read operations, and prints one verdict per item. `-- --record` also replaces `test/recordings` with this run's sanitized recordings, and `-- --report <file>` appends the verdicts to a file outside that folder. The report file is opened before any request: one that cannot be opened, or that is the same file as a recording (through a link or a hard link), stops the command with exit 2, and a later write failure makes it exit 3. The recordings folder only ever holds one completed run: every file is checked before any is written, the set is swapped in whole with a `manifest.json` listing each file's digest, and files from an earlier run are retired; if the recordings cannot be written the previous set stays and the command exits 3, naming the folder that holds the previous set if it could not be put back. `readRecordingSet` in `scripts/recordings.ts` refuses a folder with a missing, altered or unlisted file. Recordings keep only the keys, tag keys and enum values Datadog itself defines; any other name or value becomes a stable placeholder, a span's `parent_id` shares its parent's `span_id` placeholder so trace trees still link, a v1 log request's `startAt` shares the log `id` placeholder, and trace ids become short decimal ids used alike in the `trace_id:` query and the spans it returned, so `logs view` and `traces view` replay against the recordings. Values the org returned reach the verdicts, and so the report, through the same rules. Until a real run clears the list above, every item on it remains unverified.
+Repeat the check every quarter, and whenever an org gains one of these: `npm run verify:org -- --record --report <file>`. Move each item it newly confirms to the list above, fix the code for each one that `differs`, and commit the new recordings with that change. A `skipped` item was not tested, so it stays here.
+
+`npm run verify:org` is read-only. It takes `DD_API_KEY`, `DD_APP_KEY` and `DD_SITE` from the environment, calls only registered read operations, and prints one verdict per item. `-- --record` also replaces `test/recordings` with this run's sanitized recordings, and `-- --report <file>` appends the verdicts to a file outside that folder. The report file is opened before any request: one that cannot be opened, or that is the same file as a recording (through a link or a hard link), stops the command with exit 2, and a later write failure makes it exit 3. The recordings folder only ever holds one completed run: every file is checked before any is written, the set is swapped in whole with a `manifest.json` listing each file's digest, and files from an earlier run are retired; if the recordings cannot be written the previous set stays and the command exits 3, naming the folder that holds the previous set if it could not be put back. `readRecordingSet` in `scripts/recordings.ts` refuses a folder with a missing, altered or unlisted file. Recordings keep only the keys, tag keys and enum values Datadog itself defines; any other name or value becomes a stable placeholder, a span's `parent_id` shares its parent's `span_id` placeholder so trace trees still link, a v1 log request's `startAt` shares the log `id` placeholder, and trace ids become short decimal ids used alike in the `trace_id:` query and the spans it returned, so `logs view` and `traces view` replay against the recordings. Values the org returned reach the verdicts, and so the report, through the same rules.
 
 ## Releasing
 

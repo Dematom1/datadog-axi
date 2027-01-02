@@ -303,6 +303,15 @@ export class Seam {
     const detail = extractErrorDetail(body);
     const orgFlag = this.options.target.source === "keychain" ? ` --org ${org}` : "";
 
+    // Logs, spans and CI searches answer 400 with this text when the org has no index to search,
+    // so the query is not at fault.
+    if (status === 400 && /\bno valid indexes\b/i.test(detail ?? "")) {
+      return new AxiError(`Datadog has no ${op.domain} index to search for org ${org} on site ${site}`, "NO_INDEX", [
+        `The org stores no ${op.domain} data, or the product is not enabled for it; the query was not the problem`,
+        ...(op.domain === "logs" ? ["If you passed `--index`, check its name"] : []),
+        `Run \`datadog-axi ctx${orgFlag}\` to check this is the expected org and site`,
+      ]);
+    }
     if (status === 400 || status === 422) {
       return new AxiError(`Datadog rejected the request${detail ? `: ${detail}` : ""}`, "VALIDATION_ERROR", [
         "Check the query syntax; datadog-axi passes Datadog query strings through unchanged",

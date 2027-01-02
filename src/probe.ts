@@ -10,7 +10,8 @@ import { isoUtc } from "./time.js";
 
 export interface ProbeResult {
   domain: string;
-  readable: "yes" | "no" | "error" | "not probed";
+  /** `no index`: Datadog accepted the credential but the org has nothing there to search. */
+  readable: "yes" | "no" | "no index" | "error" | "not probed";
   detail: string;
   rateLimit?: RateLimit;
 }
@@ -73,29 +74,20 @@ export async function probeDomains(seam: Seam, nowMs: number): Promise<ProbeResu
           return { domain: probe.domain, readable: "no", detail: error.code };
         }
         const code = error instanceof AxiError ? error.code : "UNKNOWN";
-        return { domain: probe.domain, readable: "error", detail: code };
+        return { domain: probe.domain, readable: code === "NO_INDEX" ? "no index" : "error", detail: code };
       }
     }),
   );
   const ci = results.filter((result) => result.domain === "ci");
   if (ci.length) {
+    // One readable family makes the domain readable; otherwise the answer that says most about why not.
+    const merged = (["yes", "error", "no", "no index"] as const)
+      .map((readable) => ci.find((result) => result.readable === readable))
+      .find((result) => result !== undefined);
     results.splice(
       results.findIndex((result) => result.domain === "ci"),
       ci.length,
-      {
-        domain: "ci",
-        readable: ci.some((result) => result.readable === "yes")
-          ? "yes"
-          : ci.every((result) => result.readable === "no")
-            ? "no"
-            : "error",
-        detail: ci.some((result) => result.readable === "yes")
-          ? "ok"
-          : ci.every((result) => result.readable === "no")
-            ? "FORBIDDEN"
-            : (ci.find((result) => result.readable === "error")?.detail ?? "FORBIDDEN"),
-        rateLimit: ci.find((result) => result.readable === "yes")?.rateLimit,
-      },
+      merged?.readable === "no" ? { ...merged, detail: "FORBIDDEN" } : (merged as ProbeResult),
     );
   }
   results.push({ domain: "traces", readable: "not probed", detail: "span search allows 300 requests/hour" });

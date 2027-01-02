@@ -88,6 +88,7 @@ export async function doctorCommand(args: string[], rt: Runtime): Promise<Record
       reset_seconds: d.rateLimit?.resetSeconds ?? null,
     }));
   const denied = domains.filter((d) => d.readable === "no").map((d) => d.domain);
+  const noIndex = domains.filter((d) => d.readable === "no index").map((d) => d.domain);
   const errored = domains.filter((d) => d.readable === "error").map((d) => `${d.domain} (${d.detail})`);
 
   return withHelp(
@@ -113,6 +114,9 @@ export async function doctorCommand(args: string[], rt: Runtime): Promise<Record
             `Scopes that would allow them: ${deniedScopes(denied)}`,
             `Run \`${guideCommand(seam.target.site)}\` for where to edit the key's scopes`,
           ]
+        : []),
+      ...(noIndex.length > 0
+        ? [`No index: ${noIndex.join(", ")}; the key was accepted, but this org has nothing there to search`]
         : []),
       ...(errored.length > 0 ? [`Errored probes: ${errored.join(", ")}; re-run doctor to see if they persist`] : []),
     ],
